@@ -393,3 +393,5 @@ existing `.jks`/`.keystore` file, base64-encoded onto one line —
 `base64 -w0 your-release-key.jks` on Linux, or `base64 -i your-release-key.jks | tr -d '\n'` on
 macOS — then paste that whole string as the `KEYSTORE_B64` secret's value. The other three
 secrets are just the alias/passwords you set when the keystore was created.
+
+Credits: Willykez
