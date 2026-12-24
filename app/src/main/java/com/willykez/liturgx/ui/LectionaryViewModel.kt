@@ -2,168 +2,373 @@ package com.willykez.liturgx.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
+import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.ColorMeaning
+import com.willykez.liturgx.core.LiturgicalPreface
+import com.willykez.liturgx.core.PrecedenceRule
 import com.willykez.liturgx.core.RegionSettings
+import com.willykez.liturgx.core.Saint
+import com.willykez.liturgx.core.SwahiliDate
+import com.willykez.liturgx.core.UpcomingEvent
+import com.willykez.liturgx.core.YearCycleEntry
+import com.willykez.liturgx.data.DayResult
 import com.willykez.liturgx.data.LectionaryRepository
+import com.willykez.liturgx.data.ProgressStore
 import com.willykez.liturgx.data.SettingsStore
+import com.willykez.liturgx.data.bible.BibleDatabaseHelper
+import com.willykez.liturgx.notifications.ReadingReminderReceiver
 import com.willykez.liturgx.notifications.ReminderRequestCodes
 import com.willykez.liturgx.notifications.ReminderScheduler
-import com.willykez.liturgx.notifications.ReadingReminderReceiver
 import com.willykez.liturgx.notifications.VerseReminderReceiver
+import com.willykez.liturgx.ui.theme.TextScale
 import com.willykez.liturgx.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** A single verse address to open directly in the Bible tab -- see [LectionaryViewModel.requestBibleJump]. */
+/** A single verse address to open directly in the Bible screen. */
 data class BibleJumpTarget(val bookId: Int, val chapterNum: Int, val verseNum: Int)
+
+data class LiturgXUiState(
+    val today: LocalDate,
+    val selectedDate: LocalDate,
+    val todayResult: DayResult,
+    val selectedResult: DayResult,
+    val todayPreface: LiturgicalPreface? = null,
+    val selectedPreface: LiturgicalPreface? = null,
+    val upcomingHolidays: List<UpcomingEvent> = emptyList(),
+    val upcomingSaints: List<UpcomingEvent> = emptyList(),
+    val saints: List<Saint> = emptyList(),
+    val prefaces: List<LiturgicalPreface> = emptyList(),
+    val precedenceRules: List<PrecedenceRule> = emptyList(),
+    val colorMeanings: List<ColorMeaning> = emptyList(),
+    val yearCycles: List<YearCycleEntry> = emptyList(),
+    val region: RegionSettings = RegionSettings(),
+    val language: AppLanguage = AppLanguage.SW,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val textScale: Float = TextScale.DEFAULT,
+    val useLiturgicalBackground: Boolean = true,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 5,
+    val reminderMinute: Int = 0,
+    val verseReminderEnabled: Boolean = false,
+    val verseReminderHour: Int = 12,
+    val verseReminderMinute: Int = 0,
+    val streak: Int = 0,
+    val isTodayCompleted: Boolean = false,
+    val isBibleAvailable: Boolean = false,
+    val isBibleImported: Boolean = false,
+    val pendingBibleJump: BibleJumpTarget? = null,
+    val pendingSaintId: Int? = null,
+)
 
 class LectionaryViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository = LectionaryRepository(app)
+    val repository = LectionaryRepository(app)
     private val settingsStore = SettingsStore(app)
+    private val progressStore = ProgressStore(app)
 
-    var region by mutableStateOf(settingsStore.load())
-        private set
+    private val _uiState: MutableStateFlow<LiturgXUiState>
+    val uiState: StateFlow<LiturgXUiState>
 
-    var themeMode by mutableStateOf(settingsStore.loadThemeMode())
-        private set
+    init {
+        val today = LocalDate.now()
+        val region = settingsStore.load()
+        val language = settingsStore.loadLanguage()
+        val todayResult = repository.getForDate(today, region)
+        val reminderTime = settingsStore.loadReminderTime()
+        val verseReminderTime = settingsStore.loadVerseReminderTime()
+        val opened = progressStore.openedDates()
 
-    var reminderEnabled by mutableStateOf(settingsStore.loadReminderEnabled())
-        private set
+        _uiState = MutableStateFlow(
+            LiturgXUiState(
+                today = today,
+                selectedDate = today,
+                todayResult = todayResult,
+                selectedResult = todayResult,
+                region = region,
+                language = language,
+                themeMode = settingsStore.loadThemeMode(),
+                textScale = settingsStore.loadTextScale(),
+                useLiturgicalBackground = settingsStore.loadUseLiturgicalBackground(),
+                reminderEnabled = settingsStore.loadReminderEnabled(),
+                reminderHour = reminderTime.first,
+                reminderMinute = reminderTime.second,
+                verseReminderEnabled = settingsStore.loadVerseReminderEnabled(),
+                verseReminderHour = verseReminderTime.first,
+                verseReminderMinute = verseReminderTime.second,
+                streak = ProgressStore.currentStreak(opened, today),
+                isTodayCompleted = today in opened,
+                isBibleAvailable = BibleDatabaseHelper.isAvailable(app),
+                isBibleImported = BibleDatabaseHelper.isImported(app),
+            )
+        )
+        uiState = _uiState.asStateFlow()
 
-    var reminderHour by mutableStateOf(settingsStore.loadReminderTime().first)
-        private set
-
-    var reminderMinute by mutableStateOf(settingsStore.loadReminderTime().second)
-        private set
-
-    var verseReminderEnabled by mutableStateOf(settingsStore.loadVerseReminderEnabled())
-        private set
-
-    var verseReminderHour by mutableStateOf(settingsStore.loadVerseReminderTime().first)
-        private set
-
-    var verseReminderMinute by mutableStateOf(settingsStore.loadVerseReminderTime().second)
-        private set
-
-    var textScale by mutableStateOf(settingsStore.loadTextScale())
-        private set
-
-    var useLiturgicalBackground by mutableStateOf(settingsStore.loadUseLiturgicalBackground())
-        private set
-
-    var today by mutableStateOf(LocalDate.now())
-        private set
-
-    var selectedDate by mutableStateOf(LocalDate.now())
-        private set
-
-    var todayResult by mutableStateOf(repository.getForDate(today, region))
-        private set
-
-    var selectedResult by mutableStateOf(todayResult)
-        private set
-
-    fun goToDate(date: LocalDate) {
-        selectedDate = date
-        selectedResult = repository.getForDate(date, region)
+        loadReferenceData()
+        loadUpcoming(today, region, language)
+        loadPrefacesForActiveDays(todayResult, todayResult)
     }
 
-    fun jumpToToday() = goToDate(today)
+    private fun loadReferenceData() {
+        viewModelScope.launch {
+            val (saints, prefaces, rules, colors, cycles) = withContext(Dispatchers.IO) {
+                ReferenceBundle(
+                    saints = repository.allSaints(),
+                    prefaces = repository.allPrefaces(),
+                    rules = repository.allPrecedenceRules(),
+                    colors = repository.allColorMeanings(),
+                    cycles = repository.allYearCycles(),
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    saints = saints,
+                    prefaces = prefaces,
+                    precedenceRules = rules,
+                    colorMeanings = colors,
+                    yearCycles = cycles,
+                )
+            }
+        }
+    }
+
+    private fun loadPrefacesForActiveDays(todayRes: DayResult, selectedRes: DayResult) {
+        viewModelScope.launch {
+            val (tp, sp) = withContext(Dispatchers.IO) {
+                repository.prefaceFor(todayRes.resolved) to repository.prefaceFor(selectedRes.resolved)
+            }
+            _uiState.update { it.copy(todayPreface = tp, selectedPreface = sp) }
+        }
+    }
+
+    private fun loadUpcoming(from: LocalDate, region: RegionSettings, language: AppLanguage) {
+        viewModelScope.launch {
+            val (holidays, saints) = withContext(Dispatchers.IO) {
+                findUpcoming(repository, from, region, language)
+            }
+            _uiState.update { it.copy(upcomingHolidays = holidays, upcomingSaints = saints) }
+        }
+    }
+
+    fun goToDate(date: LocalDate) {
+        val region = _uiState.value.region
+        val result = repository.getForDate(date, region)
+        _uiState.update { it.copy(selectedDate = date, selectedResult = result) }
+        viewModelScope.launch {
+            val preface = withContext(Dispatchers.IO) { repository.prefaceFor(result.resolved) }
+            _uiState.update { it.copy(selectedPreface = preface) }
+        }
+    }
+
+    fun jumpToToday() = goToDate(_uiState.value.today)
+
+    fun toggleTodayCompleted() {
+        val today = _uiState.value.today
+        val currentlyCompleted = _uiState.value.isTodayCompleted
+        if (currentlyCompleted) {
+            progressStore.removeOpen(today)
+        } else {
+            progressStore.recordOpen(today)
+        }
+        val opened = progressStore.openedDates()
+        _uiState.update {
+            it.copy(
+                isTodayCompleted = today in opened,
+                streak = ProgressStore.currentStreak(opened, today),
+            )
+        }
+    }
 
     fun updateRegion(newRegion: RegionSettings) {
-        region = newRegion
         settingsStore.save(newRegion)
-        refreshAll()
+        val today = _uiState.value.today
+        val selected = _uiState.value.selectedDate
+        val todayRes = repository.getForDate(today, newRegion)
+        val selectedRes = repository.getForDate(selected, newRegion)
+        _uiState.update {
+            it.copy(
+                region = newRegion,
+                todayResult = todayRes,
+                selectedResult = selectedRes,
+            )
+        }
+        loadUpcoming(today, newRegion, _uiState.value.language)
+        loadPrefacesForActiveDays(todayRes, selectedRes)
+    }
+
+    fun updateLanguage(language: AppLanguage) {
+        settingsStore.saveLanguage(language)
+        _uiState.update { it.copy(language = language) }
+        loadUpcoming(_uiState.value.today, _uiState.value.region, language)
+    }
+
+    fun refreshBibleAvailability() {
+        val app = getApplication<Application>()
+        _uiState.update {
+            it.copy(
+                isBibleAvailable = BibleDatabaseHelper.isAvailable(app),
+                isBibleImported = BibleDatabaseHelper.isImported(app),
+            )
+        }
     }
 
     fun updateThemeMode(mode: ThemeMode) {
-        themeMode = mode
         settingsStore.saveThemeMode(mode)
+        _uiState.update { it.copy(themeMode = mode) }
     }
 
     fun updateTextScale(scale: Float) {
-        textScale = com.willykez.liturgx.ui.theme.TextScale.coerce(scale)
-        settingsStore.saveTextScale(scale)
+        val coerced = TextScale.coerce(scale)
+        settingsStore.saveTextScale(coerced)
+        _uiState.update { it.copy(textScale = coerced) }
     }
 
     fun updateUseLiturgicalBackground(enabled: Boolean) {
-        useLiturgicalBackground = enabled
         settingsStore.saveUseLiturgicalBackground(enabled)
+        _uiState.update { it.copy(useLiturgicalBackground = enabled) }
     }
 
-    /** The permission dance (Android 13+ POST_NOTIFICATIONS) happens in SettingsScreen, which
-     *  only calls this once it's actually granted -- this function assumes it's safe to schedule. */
     fun updateReminderEnabled(enabled: Boolean) {
-        reminderEnabled = enabled
+        val s = _uiState.value
         settingsStore.saveReminderEnabled(enabled)
+        _uiState.update { it.copy(reminderEnabled = enabled) }
         if (enabled) {
-            ReminderScheduler.schedule(getApplication(), reminderHour, reminderMinute, ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java)
+            ReminderScheduler.schedule(
+                getApplication(), s.reminderHour, s.reminderMinute,
+                ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java,
+            )
         } else {
-            ReminderScheduler.cancel(getApplication(), ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java)
+            ReminderScheduler.cancel(
+                getApplication(),
+                ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java,
+            )
         }
     }
 
     fun updateReminderTime(hour: Int, minute: Int) {
-        reminderHour = hour
-        reminderMinute = minute
         settingsStore.saveReminderTime(hour, minute)
-        if (reminderEnabled) {
-            ReminderScheduler.schedule(getApplication(), hour, minute, ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java)
+        _uiState.update { it.copy(reminderHour = hour, reminderMinute = minute) }
+        if (_uiState.value.reminderEnabled) {
+            ReminderScheduler.schedule(
+                getApplication(), hour, minute,
+                ReminderRequestCodes.DAILY_READING, ReadingReminderReceiver::class.java,
+            )
         }
     }
 
     fun updateVerseReminderEnabled(enabled: Boolean) {
-        verseReminderEnabled = enabled
+        val s = _uiState.value
         settingsStore.saveVerseReminderEnabled(enabled)
+        _uiState.update { it.copy(verseReminderEnabled = enabled) }
         if (enabled) {
-            ReminderScheduler.schedule(getApplication(), verseReminderHour, verseReminderMinute, ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java)
+            ReminderScheduler.schedule(
+                getApplication(), s.verseReminderHour, s.verseReminderMinute,
+                ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java,
+            )
         } else {
-            ReminderScheduler.cancel(getApplication(), ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java)
+            ReminderScheduler.cancel(
+                getApplication(),
+                ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java,
+            )
         }
     }
 
     fun updateVerseReminderTime(hour: Int, minute: Int) {
-        verseReminderHour = hour
-        verseReminderMinute = minute
         settingsStore.saveVerseReminderTime(hour, minute)
-        if (verseReminderEnabled) {
-            ReminderScheduler.schedule(getApplication(), hour, minute, ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java)
+        _uiState.update { it.copy(verseReminderHour = hour, verseReminderMinute = minute) }
+        if (_uiState.value.verseReminderEnabled) {
+            ReminderScheduler.schedule(
+                getApplication(), hour, minute,
+                ReminderRequestCodes.VERSE_OF_DAY, VerseReminderReceiver::class.java,
+            )
         }
     }
 
-    private fun refreshAll() {
-        todayResult = repository.getForDate(today, region)
-        selectedResult = repository.getForDate(selectedDate, region)
-    }
-
-    fun saintsList() = repository.allSaints()
-
-    /** Set by the Saved tab (tapping a bookmark/highlight/note); read once by the Bible tab's
-     *  [com.willykez.liturgx.ui.bible.BibleScreen], which calls [consumeBibleJump] right after
-     *  navigating to it so re-entering the Bible tab later doesn't jump again unprompted. */
-    var pendingBibleJump by mutableStateOf<BibleJumpTarget?>(null)
-        private set
-
     fun requestBibleJump(bookId: Int, chapterNum: Int, verseNum: Int) {
-        pendingBibleJump = BibleJumpTarget(bookId, chapterNum, verseNum)
+        _uiState.update { it.copy(pendingBibleJump = BibleJumpTarget(bookId, chapterNum, verseNum)) }
     }
 
     fun consumeBibleJump() {
-        pendingBibleJump = null
+        _uiState.update { it.copy(pendingBibleJump = null) }
     }
 
-    /** Same pattern as [pendingBibleJump], for jumping from today's saint chip (Home) straight
-     *  to that saint's entry in the Watakatifu tab. */
-    var pendingSaintId by mutableStateOf<Int?>(null)
-        private set
-
     fun requestSaintJump(saintId: Int) {
-        pendingSaintId = saintId
+        _uiState.update { it.copy(pendingSaintId = saintId) }
     }
 
     fun consumeSaintJump() {
-        pendingSaintId = null
+        _uiState.update { it.copy(pendingSaintId = null) }
+    }
+
+    private data class ReferenceBundle(
+        val saints: List<Saint>,
+        val prefaces: List<LiturgicalPreface>,
+        val rules: List<PrecedenceRule>,
+        val colors: List<ColorMeaning>,
+        val cycles: List<YearCycleEntry>,
+    )
+
+    companion object {
+        private const val UPCOMING_HORIZON_DAYS = 60
+        private const val UPCOMING_MAX_ITEMS = 5
+
+        private val HOLIDAY_PERIOD_KEYS = setOf(
+            "mchana", "epifania", "maria_mama_wa_mungu", "jumatano_ya_majivu",
+            "alhamisi_kuu", "ijumaa_kuu", "vigilia_ya_pasaka", "kupaa_kwa_bwana",
+            "fungu_takatifu_la_mwili_na_damu_ya_kristo", "familia_takatifu",
+            "ubatizo_wa_bwana", "moyo_mtakatifu_wa_yesu", "utatu_mtakatifu",
+        )
+        private val MAJOR_SAINT_RANKS = setOf("Sikukuu", "Sikukuu Kuu")
+
+        private fun findUpcoming(
+            repository: LectionaryRepository,
+            from: LocalDate,
+            region: RegionSettings,
+            language: AppLanguage,
+        ): Pair<List<UpcomingEvent>, List<UpcomingEvent>> {
+            val holidays = mutableListOf<UpcomingEvent>()
+            val saints = mutableListOf<UpcomingEvent>()
+            var date = from.plusDays(1)
+            val end = from.plusDays(UPCOMING_HORIZON_DAYS.toLong())
+
+            while (!date.isAfter(end) && (holidays.size < UPCOMING_MAX_ITEMS || saints.size < UPCOMING_MAX_ITEMS)) {
+                runCatching {
+                    val resolved = repository.getForDate(date, region).resolved
+                    val saintRank = resolved.overridingSaint?.daraja
+                    val isMajor = saintRank != null && saintRank in MAJOR_SAINT_RANKS
+                    val isHoliday = resolved.periodKey in HOLIDAY_PERIOD_KEYS ||
+                        resolved.season.key == "sikukuu_maalum" || isMajor
+                    val shortDate = SwahiliDate.shortDisplayDate(date, language)
+
+                    when {
+                        isHoliday && holidays.size < UPCOMING_MAX_ITEMS -> holidays += UpcomingEvent(
+                            date = date,
+                            title = resolved.overridingSaint?.jina ?: resolved.label,
+                            subtitle = shortDate,
+                            color = resolved.color,
+                            saintId = resolved.overridingSaint?.id,
+                            isHoliday = true,
+                        )
+                        !isHoliday && resolved.overridingSaint != null && saints.size < UPCOMING_MAX_ITEMS -> saints += UpcomingEvent(
+                            date = date,
+                            title = resolved.overridingSaint.jina,
+                            subtitle = "$saintRank \u00b7 $shortDate",
+                            color = resolved.color,
+                            saintId = resolved.overridingSaint.id,
+                            isHoliday = false,
+                        )
+                    }
+                }
+                date = date.plusDays(1)
+            }
+            return holidays to saints
+        }
     }
 }

@@ -1,23 +1,32 @@
 package com.willykez.liturgx.ui.saints
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -29,166 +38,185 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.Saint
-import com.willykez.liturgx.data.RecentSearchesStore
-import com.willykez.liturgx.ui.components.OneUiGroupCard
-import com.willykez.liturgx.ui.components.OneUiHistoryChips
-import com.willykez.liturgx.ui.components.OneUiIconRow
-import com.willykez.liturgx.ui.components.OneUiRowDivider
+import com.willykez.liturgx.ui.components.LiturgicalDot
+import com.willykez.liturgx.ui.components.MissalCard
+import com.willykez.liturgx.ui.components.MissalDivider
+import com.willykez.liturgx.ui.components.MissalEmptyState
+import com.willykez.liturgx.ui.components.MissalRow
 import com.willykez.liturgx.ui.theme.seasonAccent
 
-/**
- * [pendingSaintId] arrives from tapping today's saint chip on Home (see
- * [com.willykez.liturgx.ui.LectionaryViewModel.requestSaintJump]) -- when set, this screen clears
- * any active search filter (so the target saint is guaranteed visible), auto-expands that
- * saint's bio, and scrolls to it, then calls [onSaintHandled] so re-entering this tab later
- * doesn't jump again unprompted.
- *
- * One UI-style grouped list (see [com.willykez.liturgx.ui.components.OneUiGroupCard]): each
- * saint's own liturgical color still shows through, just as the row's icon-circle color rather
- * than the whole row's background -- the same treatment Home gives its "Sikukuu Zinazokuja" list.
- * The search bar matches the Bible tab's (rounded, accent-colored border), and recent searches
- * -- kept in their own namespace, separate from Bible search's -- can be swiped away one at a
- * time, same as there.
- */
+private enum class SaintRankFilter(val match: String?) {
+    ALL(null),
+    SOLEMNITY("Sikukuu Kuu"),
+    FEAST("Sikukuu"),
+    MEMORIAL("Kumbukumbu"),
+    OPTIONAL("Kumbukumbu ya Hiari");
+
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        ALL -> AppStrings.all(lang)
+        SOLEMNITY -> AppStrings.filterSolemnity(lang)
+        FEAST -> AppStrings.filterFeast(lang)
+        MEMORIAL -> AppStrings.filterMemorial(lang)
+        OPTIONAL -> AppStrings.filterOptional(lang)
+    }
+}
+
 @Composable
 fun SaintsScreen(
     saints: List<Saint>,
     color: LiturgicalColor,
     pendingSaintId: Int? = null,
     onSaintHandled: () -> Unit = {},
-    onHeaderTextChange: (title: String, subtitle: String?) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val recentStore = remember { RecentSearchesStore(context, namespace = "saints") }
+    val lang = LocalAppLanguage.current
     val accent = seasonAccent(color)
-
-    LaunchedEffect(Unit) {
-        onHeaderTextChange("Kalenda ya Watakatifu", "Orodha teule ya sikukuu na kumbukumbu")
-    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
 
     var query by remember { mutableStateOf("") }
-    var recentSearches by remember { mutableStateOf(recentStore.recentSearches()) }
-    val filtered = remember(query, saints) {
-        if (query.isBlank()) saints else saints.filter {
-            it.jina.contains(query, ignoreCase = true) || it.tarehe.contains(query, ignoreCase = true)
+    var rankFilter by remember { mutableStateOf(SaintRankFilter.ALL) }
+    var expandedIds by remember { mutableStateOf(setOf<Int>()) }
+    val listState = rememberLazyListState()
+
+    val filtered = remember(query, rankFilter, saints) {
+        saints.filter { saint ->
+            val matchesRank = rankFilter.match == null || saint.daraja.equals(rankFilter.match, ignoreCase = true)
+            val matchesQuery = query.isBlank() ||
+                saint.jina.contains(query, ignoreCase = true) ||
+                saint.tarehe.contains(query, ignoreCase = true)
+            matchesRank && matchesQuery
         }
     }
-    val listState = rememberLazyListState()
-    // Which saints are expanded -- hoisted up here (rather than local state inside each row)
-    // so a jump from Home can force one open from outside, alongside the normal tap-to-expand.
-    var expandedIds by remember { mutableStateOf(setOf<Int>()) }
 
-    LaunchedEffect(pendingSaintId) {
+    LaunchedEffect(pendingSaintId, saints) {
         val id = pendingSaintId ?: return@LaunchedEffect
         query = ""
+        rankFilter = SaintRankFilter.ALL
         expandedIds = expandedIds + id
         val index = saints.indexOfFirst { it.id == id }
         if (index >= 0) listState.animateScrollToItem(index)
         onSaintHandled()
     }
 
-    val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    Column(modifier = modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Tafuta mtakatifu au tarehe...") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    if (query.isNotBlank()) {
-                        recentStore.record(query)
-                        recentSearches = recentStore.recentSearches()
+            placeholder = { Text(AppStrings.searchSaintPlaceholder(lang)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = AppStrings.clear(lang), modifier = Modifier.size(18.dp))
                     }
                 }
-            ),
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accent,
-                cursorColor = accent
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                cursorColor = accent,
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .testTag("saints_search_input"),
         )
-        Spacer(Modifier.height(14.dp))
 
-        if (query.isBlank() && recentSearches.isNotEmpty()) {
-            Text(
-                "Utafutaji wa Karibuni",
-                style = MaterialTheme.typography.labelMedium,
-                color = onBgDim,
-                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-            )
-            OneUiHistoryChips(
-                terms = recentSearches,
-                accent = accent,
-                onSelect = { term -> query = term },
-                onRemove = { term ->
-                    recentStore.remove(term)
-                    recentSearches = recentStore.recentSearches()
-                },
-            )
-            Spacer(Modifier.height(14.dp))
-        }
-
-        LazyColumn(state = listState) {
-            item {
-                OneUiGroupCard {
-                    filtered.forEachIndexed { index, saint ->
-                        SaintRow(
-                            saint = saint,
-                            expanded = saint.id in expandedIds,
-                            onExpandedChange = { open ->
-                                expandedIds = if (open) expandedIds + saint.id else expandedIds - saint.id
-                            }
-                        )
-                        if (index != filtered.lastIndex) OneUiRowDivider()
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SaintRow(saint: Saint, expanded: Boolean, onExpandedChange: (Boolean) -> Unit) {
-    val color = LiturgicalColor.fromSwahili(saint.rangi)
-    val onBg = MaterialTheme.colorScheme.onBackground
-    val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
-    val hasBio = !saint.wasifu.isNullOrBlank()
-
-    Column {
-        OneUiIconRow(
-            icon = Icons.Filled.Star,
-            iconBackground = Color(color.hex),
-            title = saint.jina,
-            subtitle = "${saint.tarehe} \u00b7 ${saint.daraja}",
-            onClick = if (hasBio) ({ onExpandedChange(!expanded) }) else null,
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (hasBio) {
-                Icon(
-                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Funga wasifu" else "Soma wasifu",
-                    tint = onBgDim
+            items(SaintRankFilter.entries) { filter ->
+                FilterChip(
+                    selected = rankFilter == filter,
+                    onClick = { rankFilter = filter },
+                    label = { Text(filter.labelFor(lang)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = accent.copy(alpha = 0.14f),
+                        selectedLabelColor = accent,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = rankFilter == filter,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = accent.copy(alpha = 0.35f),
+                    ),
+                    modifier = Modifier.testTag("saint_filter_${filter.name.lowercase()}"),
                 )
             }
         }
-        AnimatedVisibility(visible = expanded && hasBio) {
-            Text(
-                saint.wasifu.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = onBg,
-                modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)
+
+        Spacer(Modifier.height(6.dp))
+
+        if (filtered.isEmpty()) {
+            MissalEmptyState(
+                icon = Icons.Filled.StarOutline,
+                title = AppStrings.noResults(lang),
+                message = AppStrings.noSaintsBody(lang),
             )
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
+            ) {
+                item {
+                    MissalCard {
+                        filtered.forEachIndexed { index, saint ->
+                            val saintColor = seasonAccent(LiturgicalColor.fromSwahili(saint.rangi))
+                            val expanded = saint.id in expandedIds
+                            val hasBio = !saint.wasifu.isNullOrBlank()
+
+                            Column {
+                                MissalRow(
+                                    title = saint.jina,
+                                    subtitle = "${saint.tarehe} \u00b7 ${saint.daraja}",
+                                    leading = { LiturgicalDot(color = saintColor, size = 9.dp) },
+                                    trailing = if (hasBio) {
+                                        {
+                                            Icon(
+                                                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                                contentDescription = AppStrings.saintBioToggle(lang, expanded),
+                                                tint = onBgDim,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = if (hasBio) {
+                                        {
+                                            expandedIds = if (expanded) expandedIds - saint.id else expandedIds + saint.id
+                                        }
+                                    } else null,
+                                )
+                                AnimatedVisibility(visible = expanded && hasBio) {
+                                    Text(
+                                        text = saint.wasifu.orEmpty(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = onBgDim,
+                                        modifier = Modifier.padding(start = 39.dp, end = 16.dp, bottom = 14.dp),
+                                    )
+                                }
+                            }
+                            if (index != filtered.lastIndex) MissalDivider(startIndent = 39.dp)
+                        }
+                    }
+                }
+            }
         }
     }
 }

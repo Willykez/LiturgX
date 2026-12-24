@@ -22,23 +22,29 @@ import java.io.FileOutputStream
  */
 object MediaStoreSaver {
 
-    fun saveImage(context: Context, bitmap: Bitmap, displayName: String): Uri? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveViaMediaStore(
-                context = context,
-                collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                displayName = displayName,
-                mimeType = "image/png",
-                relativeDir = "${Environment.DIRECTORY_PICTURES}/LiturgX"
-            ) { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        } else {
-            saveToLegacyPublicDir(
-                context = context,
-                publicDir = Environment.DIRECTORY_PICTURES,
-                displayName = displayName,
-                mimeType = "image/png"
-            ) { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    fun saveImage(context: Context, bitmap: Bitmap, displayName: String): Uri? {
+        val safeBitmap = ImageShareUtils.toSoftwareBitmap(bitmap)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                saveViaMediaStore(
+                    context = context,
+                    collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    displayName = displayName,
+                    mimeType = "image/png",
+                    relativeDir = "${Environment.DIRECTORY_PICTURES}/LiturgX"
+                ) { out -> safeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            } else {
+                saveToLegacyPublicDir(
+                    context = context,
+                    publicDir = Environment.DIRECTORY_PICTURES,
+                    displayName = displayName,
+                    mimeType = "image/png"
+                ) { out -> safeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            }
+        } finally {
+            if (safeBitmap !== bitmap) safeBitmap.recycle()
         }
+    }
 
     fun savePdf(context: Context, sourceFile: File, displayName: String): Uri? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

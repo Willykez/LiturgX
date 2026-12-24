@@ -71,9 +71,45 @@ object ReadingPresenter {
      * sharing surface -- [com.willykez.liturgx.ui.components.ReadingBlock]'s image card, the
      * plain-text day share, the full-day image card, and the PDF export -- needs the same text.
      */
-    fun massResponseFor(kindKey: String): String? = when (kindKey) {
-        "SOMO_LA_KWANZA", "SOMO_LA_PILI" -> "Neno la Bwana.\nS: Tumshukuru Mungu."
-        "INJILI" -> "Injili ya Bwana Yesu Kristo.\nS: Sifa kwako Ee Kristo."
+    fun labelFor(kindKey: String, lang: AppLanguage): String = when (kindKey) {
+        "SOMO_LA_KWANZA" -> pickText(lang, "Somo la Kwanza", "First Reading")
+        "WIMBO" -> pickText(lang, "Wimbo wa Katikati", "Responsorial Psalm")
+        "SOMO_LA_PILI" -> pickText(lang, "Somo la Pili", "Second Reading")
+        "SHANGILIO" -> pickText(lang, "Shangilio", "Gospel Acclamation")
+        "INJILI" -> pickText(lang, "Injili", "Gospel")
+        else -> kindKey
+    }
+
+    /** Translates a presenter-generated Swahili label into English when English UI is active. */
+    fun localizeLabel(swahiliLabel: String, kindKey: String, lang: AppLanguage): String {
+        if (lang == AppLanguage.SW) return swahiliLabel
+        return when {
+            swahiliLabel == "Somo la Kwanza" -> "First Reading"
+            swahiliLabel == "Somo la Pili" -> "Second Reading"
+            swahiliLabel == "Somo la Pili (Hiari)" -> "Second Reading (Optional)"
+            swahiliLabel == "Wimbo wa Katikati" -> "Responsorial Psalm"
+            swahiliLabel == "Shangilio" -> "Gospel Acclamation"
+            swahiliLabel == "Injili" -> "Gospel"
+            swahiliLabel == "Injili (Hiari)" -> "Gospel (Optional)"
+            swahiliLabel == "Injili ya Maandamano" -> "Processional Gospel"
+            swahiliLabel.startsWith("Injili ya Misa") -> "Mass Gospel (Passion)"
+            swahiliLabel.startsWith("Somo la Kwanza (Chaguo Kuu)") -> "First Reading (Main Option)"
+            swahiliLabel.startsWith("Somo la Kwanza — Chaguo Mbadala ") ->
+                "First Reading — Alt ${swahiliLabel.substringAfter("Mbadala ")}"
+            swahiliLabel.startsWith("Zaburi baada ya Somo la ") ->
+                "Psalm after Reading ${swahiliLabel.substringAfterLast(' ')}"
+            swahiliLabel.startsWith("Somo la ") -> "Reading ${swahiliLabel.removePrefix("Somo la ")}"
+            else -> labelFor(kindKey, lang)
+        }
+    }
+
+    fun massResponseFor(kindKey: String, lang: AppLanguage = AppLanguage.SW): String? = when (kindKey) {
+        "SOMO_LA_KWANZA", "SOMO_LA_PILI" ->
+            if (lang == AppLanguage.EN) "The Word of the Lord.\nR: Thanks be to God."
+            else "Neno la Bwana.\nS: Tumshukuru Mungu."
+        "INJILI" ->
+            if (lang == AppLanguage.EN) "The Gospel of the Lord.\nR: Praise to you, Lord Jesus Christ."
+            else "Injili ya Bwana Yesu Kristo.\nS: Sifa kwako Ee Kristo."
         else -> null
     }
 }

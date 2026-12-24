@@ -2,16 +2,26 @@ package com.willykez.liturgx.ui.bible
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +46,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -43,24 +54,27 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.data.RecentSearchesStore
 import com.willykez.liturgx.data.bible.BibleBookInfo
 import com.willykez.liturgx.data.bible.BibleBrowseRepository
 import com.willykez.liturgx.data.bible.SearchMode
 import com.willykez.liturgx.data.bible.SearchResult
 import com.willykez.liturgx.data.bible.SearchScope
-import com.willykez.liturgx.ui.components.OneUiGroupCard
+import com.willykez.liturgx.ui.components.MissalCard
+import com.willykez.liturgx.ui.components.MissalDivider
+import com.willykez.liturgx.ui.components.MissalEmptyState
+import com.willykez.liturgx.ui.components.MissalRow
 import com.willykez.liturgx.ui.components.OneUiHistoryChips
-import com.willykez.liturgx.ui.components.OneUiIconRow
-import com.willykez.liturgx.ui.components.OneUiRowDivider
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.seasonAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Debounce so a fast typist doesn't trigger a SQL query on every single keystroke. */
-private const val SEARCH_DEBOUNCE_MS = 300L
+private const val SEARCH_DEBOUNCE_MS = 280L
 private const val MIN_QUERY_LENGTH = 2
 
 @Composable
@@ -68,9 +82,11 @@ fun BibleSearchScreen(
     color: LiturgicalColor,
     repository: BibleBrowseRepository,
     books: List<BibleBookInfo>,
+    isBibleAvailable: Boolean,
     onBack: () -> Unit,
-    onSelectResult: (SearchResult) -> Unit
+    onSelectResult: (SearchResult) -> Unit,
 ) {
+    val lang = LocalAppLanguage.current
     val onBg = MaterialTheme.colorScheme.onBackground
     val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = seasonAccent(color)
@@ -87,23 +103,22 @@ fun BibleSearchScreen(
     var referenceHit by remember { mutableStateOf<SearchResult?>(null) }
     val focusRequester = remember { FocusRequester() }
 
-    // Resolved on every keystroke, not debounced -- it's a cheap in-memory alias lookup plus
-    // one indexed row fetch, nothing like the LIKE-scan the free-text search below needs
-    // debouncing for.
-    LaunchedEffect(query) {
-        referenceHit = withContext(Dispatchers.IO) { repository.resolveReference(query) }
+    LaunchedEffect(query, lang, isBibleAvailable) {
+        referenceHit = if (isBibleAvailable) {
+            withContext(Dispatchers.IO) { repository.resolveReference(query, lang) }
+        } else null
     }
 
-    LaunchedEffect(query, mode, scope) {
+    LaunchedEffect(query, mode, scope, lang, isBibleAvailable) {
         val term = query.trim()
-        if (term.length < MIN_QUERY_LENGTH) {
+        if (!isBibleAvailable || term.length < MIN_QUERY_LENGTH) {
             results = emptyList()
             isSearching = false
             return@LaunchedEffect
         }
         isSearching = true
         delay(SEARCH_DEBOUNCE_MS)
-        val found = withContext(Dispatchers.IO) { repository.search(term, mode, scope) }
+        val found = withContext(Dispatchers.IO) { repository.search(term, mode, scope, lang) }
         results = found
         isSearching = false
         if (found.isNotEmpty()) {
@@ -114,85 +129,116 @@ fun BibleSearchScreen(
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Rudi", tint = onBg)
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("bible_search_back"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppStrings.back(lang), tint = onBg)
             }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                placeholder = { Text("Tafuta neno katika Biblia...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
+                    .focusRequester(focusRequester)
+                    .testTag("bible_search_input"),
+                placeholder = { Text(AppStrings.bibleSearchPlaceholder(lang)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = AppStrings.clear(lang), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accent,
-                    cursorColor = accent
-                )
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    cursorColor = accent,
+                ),
             )
+        }
+
+        if (!isBibleAvailable) {
+            MissalEmptyState(
+                icon = Icons.Filled.Search,
+                title = AppStrings.searchScripture(lang),
+                message = AppStrings.bibleSearchNeedDb(lang),
+            )
+            return@Column
         }
 
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                ScopeChip("Biblia Yote", scope is SearchScope.WholeBible, accent) { scope = SearchScope.WholeBible }
-            }
-            item {
-                ScopeChip("Agano la Kale", scope is SearchScope.OldTestament, accent) { scope = SearchScope.OldTestament }
-            }
-            item {
-                ScopeChip("Agano Jipya", scope is SearchScope.NewTestament, accent) { scope = SearchScope.NewTestament }
-            }
+            item { ScopeChip(AppStrings.bibleWholeBible(lang), scope is SearchScope.WholeBible, accent) { scope = SearchScope.WholeBible } }
+            item { ScopeChip(AppStrings.bibleOldTestament(lang), scope is SearchScope.OldTestament, accent) { scope = SearchScope.OldTestament } }
+            item { ScopeChip(AppStrings.bibleNewTestament(lang), scope is SearchScope.NewTestament, accent) { scope = SearchScope.NewTestament } }
             item {
                 val bookScope = scope as? SearchScope.Book
-                ScopeChip(bookScope?.bookName ?: "Kitabu...", bookScope != null, accent) { showBookPicker = true }
+                ScopeChip(bookScope?.bookName ?: AppStrings.bibleBookScope(lang), bookScope != null, accent) { showBookPicker = true }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                ScopeChip("Kifungu", mode == SearchMode.PHRASE, accent) { mode = SearchMode.PHRASE }
-            }
-            item {
-                ScopeChip("Neno Lolote", mode == SearchMode.ANY_WORD, accent) { mode = SearchMode.ANY_WORD }
-            }
+            item { ScopeChip(AppStrings.biblePhraseMode(lang), mode == SearchMode.PHRASE, accent) { mode = SearchMode.PHRASE } }
+            item { ScopeChip(AppStrings.bibleAnyWordMode(lang), mode == SearchMode.ANY_WORD, accent) { mode = SearchMode.ANY_WORD } }
         }
 
         Spacer(Modifier.height(12.dp))
 
         referenceHit?.let { hit ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                ReferenceJumpRow(hit, accent, onBgDim) {
-                    recentStore.record(query.trim())
-                    onSelectResult(hit)
-                }
+            MissalCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                MissalRow(
+                    title = AppStrings.bibleGoTo(lang, "${hit.bookName} ${hit.chapterNum}:${hit.verseNum}"),
+                    subtitle = hit.text,
+                    leading = {
+                        Icon(
+                            Icons.Filled.SubdirectoryArrowRight,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    showChevron = true,
+                    onClick = {
+                        recentStore.record(query.trim())
+                        onSelectResult(hit)
+                    },
+                )
             }
             Spacer(Modifier.height(12.dp))
         }
 
         when {
             query.isBlank() && recentSearches.isNotEmpty() -> {
-                Column(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(
-                        "Utafutaji wa Karibuni",
+                        text = AppStrings.bibleRecentSearches(lang),
                         style = MaterialTheme.typography.labelMedium,
                         color = onBgDim,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
                     )
                     OneUiHistoryChips(
                         terms = recentSearches,
@@ -211,19 +257,18 @@ fun BibleSearchScreen(
                 }
             }
             query.trim().length >= MIN_QUERY_LENGTH && results.isEmpty() -> {
-                Text(
-                    "Hakuna matokeo kwa \"${query.trim()}\"",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onBgDim,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
+                MissalEmptyState(
+                    icon = Icons.Filled.Search,
+                    title = AppStrings.noResults(lang),
+                    message = AppStrings.bibleNoSearchHits(lang, query.trim()),
                 )
             }
-            else -> {
+            results.isNotEmpty() -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
                 ) {
                     item {
-                        OneUiGroupCard {
+                        MissalCard {
                             results.forEachIndexed { index, result ->
                                 SearchResultRow(
                                     result = result,
@@ -232,49 +277,29 @@ fun BibleSearchScreen(
                                     } else {
                                         listOf(query.trim())
                                     },
-                                    color = color,
-                                    onClick = { onSelectResult(result) }
+                                    accent = accent,
+                                    onClick = { onSelectResult(result) },
                                 )
-                                if (index != results.lastIndex) OneUiRowDivider()
+                                if (index != results.lastIndex) MissalDivider()
                             }
                         }
                     }
-                    item { Spacer(Modifier.height(20.dp)) }
                 }
             }
         }
     }
 
     if (showBookPicker) {
+        val searchableBooks = remember(books) { books.filter { it.isInSqlite } }
         BookPickerDialog(
-            books = books,
+            title = AppStrings.bibleChooseBook(lang),
+            books = searchableBooks,
             onSelect = { book ->
-                scope = SearchScope.Book(book.id, book.name)
+                scope = SearchScope.Book(book.id, book.nameFor(lang))
                 showBookPicker = false
             },
-            onDismiss = { showBookPicker = false }
+            onDismiss = { showBookPicker = false },
         )
-    }
-}
-
-@Composable
-private fun ReferenceJumpRow(
-    hit: SearchResult,
-    accent: Color,
-    onBgDim: Color,
-    onClick: () -> Unit
-) {
-    OneUiGroupCard {
-        OneUiIconRow(
-            icon = Icons.Filled.SubdirectoryArrowRight,
-            iconBackground = accent,
-            title = "Nenda kwa ${hit.bookName} ${hit.chapterNum}:${hit.verseNum}",
-            subtitle = hit.text,
-            subtitleMaxLines = 1,
-            onClick = onClick,
-        ) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = onBgDim)
-        }
     }
 }
 
@@ -285,46 +310,51 @@ private fun ScopeChip(label: String, selected: Boolean, accent: Color, onClick: 
         onClick = onClick,
         label = { Text(label) },
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = accent.copy(alpha = 0.22f),
-            selectedLabelColor = accent
-        )
+            selectedContainerColor = accent.copy(alpha = 0.14f),
+            selectedLabelColor = accent,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = accent.copy(alpha = 0.35f),
+        ),
     )
 }
 
 @Composable
 private fun BookPickerDialog(
+    title: String,
     books: List<BibleBookInfo>,
     onSelect: (BibleBookInfo) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
-    val onBg = MaterialTheme.colorScheme.onBackground
-    val accent = MaterialTheme.colorScheme.primary
+    val lang = LocalAppLanguage.current
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 480.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(MaterialTheme.colorScheme.background)
-                .padding(vertical = 12.dp)
+                .padding(vertical = 14.dp),
         ) {
             Text(
-                "Chagua Kitabu",
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = onBg,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
-            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp)) {
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 item {
-                    OneUiGroupCard {
+                    MissalCard {
                         books.forEachIndexed { index, book ->
-                            OneUiIconRow(
-                                icon = Icons.Filled.MenuBook,
-                                iconBackground = accent,
-                                title = book.name,
+                            MissalRow(
+                                title = book.nameFor(lang),
+                                subtitle = AppStrings.bibleChaptersLabel(lang, book.chapterCount),
                                 onClick = { onSelect(book) },
                             )
-                            if (index != books.lastIndex) OneUiRowDivider()
+                            if (index != books.lastIndex) MissalDivider()
                         }
                     }
                 }
@@ -332,48 +362,35 @@ private fun BookPickerDialog(
         }
     }
 }
+
 @Composable
 private fun SearchResultRow(
     result: SearchResult,
     highlightTerms: List<String>,
-    color: LiturgicalColor,
-    onClick: () -> Unit
+    accent: Color,
+    onClick: () -> Unit,
 ) {
-    val onBg = MaterialTheme.colorScheme.onBackground
-    val accent = seasonAccent(color)
-
+    val onBg = MaterialTheme.colorScheme.onSurface
     Column(
-        Modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Text(
-                "${result.bookName} ${result.chapterNum}:${result.verseNum}",
-                style = MaterialTheme.typography.titleSmall,
-                color = accent
-            )
-        }
         Text(
-            highlightMatches(result.text, highlightTerms, accent),
+            text = "${result.bookName} ${result.chapterNum}:${result.verseNum}",
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = SerifFont),
+            color = accent,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = highlightMatches(result.text, highlightTerms, accent),
             style = MaterialTheme.typography.bodyMedium,
             color = onBg,
-            modifier = Modifier.padding(start = 50.dp, top = 2.dp)
         )
     }
 }
 
-/** Highlights every non-overlapping occurrence of any of [terms] in [text], left to right --
- *  used as-is for phrase mode (one term) and for any-word mode (several terms, each highlighted
- *  wherever it appears). */
 private fun highlightMatches(text: String, terms: List<String>, accent: Color) = buildAnnotatedString {
     val validTerms = terms.filter { it.isNotBlank() }
     if (validTerms.isEmpty()) {

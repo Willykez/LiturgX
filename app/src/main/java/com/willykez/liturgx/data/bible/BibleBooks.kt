@@ -1,40 +1,113 @@
 package com.willykez.liturgx.data.bible
 
-/**
- * Maps the many ways a Bible book shows up in a citation (English full name,
- * common abbreviation, or the Swahili name already used inside the bundled
- * database) to the fixed `chapters._id` used by bible_swahili.sqlite.
- *
- * The database's book ids run 8022 (Mwanzo/Genesis) through 8087 (Ufunuo wa
- * Yohana/Revelation) — 66 books, i.e. no Deuterocanonical/Apocryphal books.
- * That means citations to Wisdom (Hekima), Sirach (Yoshua bin Sira), Tobit
- * (Tobiti), Judith, Baruch (Baruku), or 1–2 Maccabees (Wamakabayo) — all of
- * which appear regularly as First Readings in the Catholic lectionary —
- * cannot be resolved against this database — [resolve] returns null for
- * those and the caller should fall back to showing the citation without
- * inline text.
- */
+import com.willykez.liturgx.core.AppLanguage
+
+/** Static metadata for all 73 Catholic Bible books so the Bible tab works meaningfully
+ *  even before a SQLite verse database is imported, and powers bilingual Swahili/English names. */
+data class BibleCatalogBook(
+    val id: Int,
+    val swahiliName: String,
+    val englishName: String,
+    val chapterCount: Int,
+    val testament: Testament,
+    val isInSqlite66: Boolean = true,
+) {
+    fun nameFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishName else swahiliName
+}
+
 object BibleBooks {
 
-    /** English canonical name -> chapters._id, in database order. */
-    private val ID_BY_CANONICAL: Map<String, Int> = listOf(
-        "genesis", "exodus", "leviticus", "numbers", "deuteronomy",
-        "joshua", "judges", "ruth", "1 samuel", "2 samuel",
-        "1 kings", "2 kings", "1 chronicles", "2 chronicles", "ezra",
-        "nehemiah", "esther", "job", "psalms", "proverbs",
-        "ecclesiastes", "song of songs", "isaiah", "jeremiah", "lamentations",
-        "ezekiel", "daniel", "hosea", "joel", "amos",
-        "obadiah", "jonah", "micah", "nahum", "habakkuk",
-        "zephaniah", "haggai", "zechariah", "malachi", "matthew",
-        "mark", "luke", "john", "acts", "romans",
-        "1 corinthians", "2 corinthians", "galatians", "ephesians", "philippians",
-        "colossians", "1 thessalonians", "2 thessalonians", "1 timothy", "2 timothy",
-        "titus", "philemon", "hebrews", "james", "1 peter",
-        "2 peter", "1 john", "2 john", "3 john", "jude",
-        "revelation"
-    ).mapIndexed { index, name -> name to (8022 + index) }.toMap()
+    /** Complete 73-book Catholic Bible catalog. IDs 8022..8087 match bible_swahili.sqlite exactly.
+     *  Deuterocanonical books use synthetic IDs 9001..9007 so they never collide with SQLite rows. */
+    val CATHOLIC_CATALOG: List<BibleCatalogBook> = listOf(
+        // Old Testament (39 protocanonical books)
+        BibleCatalogBook(8022, "Mwanzo", "Genesis", 50, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8023, "Kutoka", "Exodus", 40, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8024, "Mambo ya Walawi", "Leviticus", 27, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8025, "Hesabu", "Numbers", 36, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8026, "Kumbukumbu la Torati", "Deuteronomy", 34, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8027, "Yoshua", "Joshua", 24, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8028, "Waamuzi", "Judges", 21, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8029, "Ruthu", "Ruth", 4, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8030, "1 Samweli", "1 Samuel", 31, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8031, "2 Samweli", "2 Samuel", 24, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8032, "1 Wafalme", "1 Kings", 22, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8033, "2 Wafalme", "2 Kings", 25, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8034, "1 Mambo ya Nyakati", "1 Chronicles", 29, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8035, "2 Mambo ya Nyakati", "2 Chronicles", 36, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8036, "Ezra", "Ezra", 10, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8037, "Nehemia", "Nehemiah", 13, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8038, "Esta", "Esther", 10, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8039, "Ayubu", "Job", 42, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8040, "Zaburi", "Psalms", 150, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8041, "Mithali", "Proverbs", 31, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8042, "Mhubiri", "Ecclesiastes", 12, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8043, "Wimbo ulio Bora", "Song of Songs", 8, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8044, "Isaya", "Isaiah", 66, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8045, "Yeremia", "Jeremiah", 52, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8046, "Maombolezo", "Lamentations", 5, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8047, "Ezekieli", "Ezekiel", 48, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8048, "Danieli", "Daniel", 12, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8049, "Hosea", "Hosea", 14, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8050, "Yoeli", "Joel", 3, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8051, "Amosi", "Amos", 9, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8052, "Obadia", "Obadiah", 1, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8053, "Yona", "Jonah", 4, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8054, "Mika", "Micah", 7, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8055, "Nahumu", "Nahum", 3, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8056, "Habakuki", "Habakkuk", 3, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8057, "Sefania", "Zephaniah", 3, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8058, "Hagai", "Haggai", 2, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8059, "Zekaria", "Zechariah", 14, Testament.AGANO_LA_KALE),
+        BibleCatalogBook(8060, "Malaki", "Malachi", 4, Testament.AGANO_LA_KALE),
 
-    /** Aliases (lowercased, punctuation-free) that resolve to the same canonical name. */
+        // Deuterocanonical books (7 Catholic canon books)
+        BibleCatalogBook(9001, "Tobiti", "Tobit", 14, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9002, "Yudithi", "Judith", 16, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9003, "1 Wamakabayo", "1 Maccabees", 16, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9004, "2 Wamakabayo", "2 Maccabees", 15, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9005, "Hekima", "Wisdom", 19, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9006, "Yoshua bin Sira", "Sirach", 51, Testament.DEUTEROKANONI, isInSqlite66 = false),
+        BibleCatalogBook(9007, "Baruku", "Baruch", 6, Testament.DEUTEROKANONI, isInSqlite66 = false),
+
+        // New Testament (27 books)
+        BibleCatalogBook(8061, "Mathayo", "Matthew", 28, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8062, "Marko", "Mark", 16, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8063, "Luka", "Luke", 24, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8064, "Yohana", "John", 21, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8065, "Matendo ya Mitume", "Acts", 28, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8066, "Warumi", "Romans", 16, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8067, "1 Wakorintho", "1 Corinthians", 16, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8068, "2 Wakorintho", "2 Corinthians", 13, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8069, "Wagalatia", "Galatians", 6, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8070, "Waefeso", "Ephesians", 6, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8071, "Wafilipi", "Philippians", 4, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8072, "Wakolosai", "Colossians", 4, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8073, "1 Wathesalonike", "1 Thessalonians", 5, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8074, "2 Wathesalonike", "2 Thessalonians", 3, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8075, "1 Timotheo", "1 Timothy", 6, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8076, "2 Timotheo", "2 Timothy", 4, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8077, "Tito", "Titus", 3, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8078, "Filemoni", "Philemon", 1, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8079, "Waebrania", "Hebrews", 13, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8080, "Yakobo", "James", 5, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8081, "1 Petro", "1 Peter", 5, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8082, "2 Petro", "2 Peter", 3, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8083, "1 Yohana", "1 John", 5, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8084, "2 Yohana", "2 John", 1, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8085, "3 Yohana", "3 John", 1, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8086, "Yuda", "Jude", 1, Testament.AGANO_JIPYA),
+        BibleCatalogBook(8087, "Ufunuo wa Yohana", "Revelation", 22, Testament.AGANO_JIPYA),
+    )
+
+    private val CATALOG_BY_ID: Map<Int, BibleCatalogBook> = CATHOLIC_CATALOG.associateBy { it.id }
+
+    private val ID_BY_CANONICAL: Map<String, Int> =
+        CATHOLIC_CATALOG.filter { it.isInSqlite66 }.associate { it.englishName.lowercase() to it.id }
+
+    private val CATALOG_ID_BY_CANONICAL: Map<String, Int> =
+        CATHOLIC_CATALOG.associate { it.englishName.lowercase() to it.id }
+
     private val ALIASES: Map<String, String> = buildMap {
         fun alias(vararg forms: String, canonical: String) {
             forms.forEach { put(it.lowercase(), canonical) }
@@ -106,7 +179,16 @@ object BibleBooks {
         alias("jude", canonical = "jude")
         alias("rv", "rev", "revelation", "apocalypse", canonical = "revelation")
 
-        // Swahili names (Swahili Union Version), as used by the bundled lectionary citations.
+        // Deuterocanon aliases
+        alias("tb", "tob", "tobit", "tobiti", canonical = "tobit")
+        alias("jdt", "judith", "yudithi", canonical = "judith")
+        alias("1 mc", "1 macc", "1 maccabees", "1 wamakabayo", canonical = "1 maccabees")
+        alias("2 mc", "2 macc", "2 maccabees", "2 wamakabayo", canonical = "2 maccabees")
+        alias("ws", "wis", "wisdom", "hekima", "hekima ya sulemani", canonical = "wisdom")
+        alias("sir", "sirach", "ecclesiasticus", "yoshua bin sira", "sira", canonical = "sirach")
+        alias("bar", "baruch", "baruku", canonical = "baruch")
+
+        // Swahili Union Version aliases
         alias("mwanzo", canonical = "genesis")
         alias("kutoka", canonical = "exodus")
         alias("mambo ya walawi", "walawi", canonical = "leviticus")
@@ -137,7 +219,7 @@ object BibleBooks {
         alias("yoeli", canonical = "joel")
         alias("amosi", canonical = "amos")
         alias("obadia", canonical = "obadiah")
-        alias("yona", "jon", canonical = "jonah")
+        alias("yona", canonical = "jonah")
         alias("mika", canonical = "micah")
         alias("nahumu", canonical = "nahum")
         alias("habakuki", canonical = "habakkuk")
@@ -172,21 +254,43 @@ object BibleBooks {
         alias("3 yohana", canonical = "3 john")
         alias("yuda", canonical = "jude")
         alias("ufunuo", "ufunuo wa yohana", canonical = "revelation")
-        // Every canonical name also resolves to itself.
-        ID_BY_CANONICAL.keys.forEach { put(it, it) }
+
+        CATALOG_ID_BY_CANONICAL.keys.forEach { put(it, it) }
     }
 
-    /** Normalizes a raw book token from a citation ("Mt", "Matt.", "1 Cor") for lookup. */
     private fun normalize(raw: String): String =
         raw.trim().lowercase().trimEnd('.').replace(Regex("\\s+"), " ")
 
-    /** Resolves a book name/abbreviation to its database id, or null if unresolvable (e.g. Deuterocanon). */
+    /** Resolves a book name/abbreviation to its SQLite 66-book database id, or null (e.g. Deuterocanon). */
     fun resolveId(bookName: String): Int? {
-        val key = normalize(bookName)
-        val canonical = ALIASES[key] ?: return null
+        val canonical = ALIASES[normalize(bookName)] ?: return null
         return ID_BY_CANONICAL[canonical]
     }
 
-    /** True for books that exist in this Bible edition (Protestant/Swahili Union canon — 66 books). */
+    /** Resolves any Catholic Bible book (all 73 books including Deuterocanon) to its catalog ID. */
+    fun resolveCatalogId(bookName: String): Int? {
+        val canonical = ALIASES[normalize(bookName)] ?: return null
+        return CATALOG_ID_BY_CANONICAL[canonical]
+    }
+
+    fun catalogBook(id: Int): BibleCatalogBook? = CATALOG_BY_ID[id]
+
+    fun displayNameForId(id: Int, lang: AppLanguage, fallback: String): String =
+        CATALOG_BY_ID[id]?.nameFor(lang) ?: fallback
+
     fun isSupported(bookName: String): Boolean = resolveId(bookName) != null
+
+    /** Converts the static catalog into [BibleBookInfo] list in the selected language. */
+    fun catalogAsBookInfo(lang: AppLanguage): List<BibleBookInfo> =
+        CATHOLIC_CATALOG.map { book ->
+            BibleBookInfo(
+                id = book.id,
+                name = book.nameFor(lang),
+                swahiliName = book.swahiliName,
+                englishName = book.englishName,
+                chapterCount = book.chapterCount,
+                testament = book.testament,
+                isInSqlite = book.isInSqlite66,
+            )
+        }
 }

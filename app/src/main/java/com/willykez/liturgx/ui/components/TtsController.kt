@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.willykez.liturgx.core.AppLanguage
 import java.util.Locale
 
 /**
@@ -40,14 +41,14 @@ class TtsController(private val context: Context) {
     var currentlyReadingId by mutableStateOf<String?>(null)
         private set
 
-    fun initialize() {
+    private var preferredLanguage: AppLanguage = AppLanguage.SW
+
+    fun initialize(language: AppLanguage = AppLanguage.SW) {
+        preferredLanguage = language
         tts = TextToSpeech(context) { status ->
             if (status != TextToSpeech.SUCCESS) return@TextToSpeech
             val engine = tts ?: return@TextToSpeech
-            val result = engine.setLanguage(Locale("sw"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.language = Locale.getDefault()
-            }
+            applyLanguage(engine, preferredLanguage)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) = clearIfCurrent(utteranceId)
@@ -58,6 +59,20 @@ class TtsController(private val context: Context) {
                 override fun onError(utteranceId: String?, errorCode: Int) = clearIfCurrent(utteranceId)
             })
             isReady = true
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        preferredLanguage = language
+        val engine = tts ?: return
+        if (isReady) applyLanguage(engine, language)
+    }
+
+    private fun applyLanguage(engine: TextToSpeech, language: AppLanguage) {
+        val target = if (language == AppLanguage.EN) Locale.ENGLISH else Locale("sw")
+        val result = engine.setLanguage(target)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.language = Locale.getDefault()
         }
     }
 
@@ -132,12 +147,15 @@ class TtsController(private val context: Context) {
 }
 
 @Composable
-fun rememberTtsController(): TtsController {
+fun rememberTtsController(language: AppLanguage = AppLanguage.SW): TtsController {
     val context = LocalContext.current
     val controller = remember { TtsController(context.applicationContext) }
     DisposableEffect(Unit) {
-        controller.initialize()
+        controller.initialize(language)
         onDispose { controller.shutdown() }
+    }
+    androidx.compose.runtime.LaunchedEffect(language) {
+        controller.setLanguage(language)
     }
     return controller
 }

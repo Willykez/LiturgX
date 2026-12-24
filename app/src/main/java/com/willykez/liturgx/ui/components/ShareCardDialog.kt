@@ -1,30 +1,49 @@
 package com.willykez.liturgx.ui.components
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.ui.theme.seasonAccent
 
-/**
- * Full-screen preview of a [LiturgicalCard] with Save/Share actions -- what the person gets
- * when they tap the image-share icon on a [ReadingBlock]. The card has to actually be part of
- * the visible composition to be captured this way (that's how [rememberGraphicsLayer]'s
- * record-while-drawing works), so showing it as a genuine preview rather than hiding it
- * off-screen is both the simplest implementation and, conveniently, better UX -- the person
- * sees exactly what they're about to save or send before doing either.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareCardDialog(
     dateText: String,
@@ -34,52 +53,106 @@ fun ShareCardDialog(
     passage: String,
     responseText: String?,
     liturgicalColor: LiturgicalColor,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
+    val lang = LocalAppLanguage.current
     val graphicsLayer = rememberGraphicsLayer()
     val accent = seasonAccent(liturgicalColor)
+    var cardTheme by remember { mutableStateOf(CardTheme.PAPER) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier.drawWithContent {
-                    // Record content into the layer for later capture, and composite the layer
-                    // itself onto screen (rather than drawing the composable's content twice).
-                    graphicsLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(graphicsLayer)
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                LiturgicalCard(
-                    dateText = dateText,
-                    seasonText = seasonText,
-                    kindLabel = kindLabel,
-                    citation = citation,
-                    passage = passage,
-                    responseText = responseText,
-                    liturgicalColor = liturgicalColor
+                Text(
+                    text = AppStrings.shareCardTitle(lang),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
+                IconButton(onClick = onDismiss, modifier = Modifier.testTag("close_share_card")) {
+                    Icon(Icons.Filled.Close, contentDescription = AppStrings.close(lang))
+                }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(6.dp))
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 320.dp),
+            ) {
+                CardTheme.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = cardTheme == option,
+                        onClick = { cardTheme = option },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = CardTheme.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = accent.copy(alpha = 0.14f),
+                            activeContentColor = accent,
+                            activeBorderColor = accent.copy(alpha = 0.35f),
+                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        label = { Text(option.labelFor(lang)) },
+                        modifier = Modifier.testTag("card_theme_${option.name.lowercase()}"),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawWithContent {
+                            graphicsLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(graphicsLayer)
+                        },
+                ) {
+                    LiturgicalCard(
+                        dateText = dateText,
+                        seasonText = seasonText,
+                        kindLabel = kindLabel,
+                        citation = citation,
+                        passage = passage,
+                        responseText = responseText,
+                        liturgicalColor = liturgicalColor,
+                        cardTheme = cardTheme,
+                        language = lang,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             ImageSaveShareButtons(
                 accent = accent,
-                fileName = sanitizeFileName("${kindLabel}_$citation") + ".png",
-                getBitmap = { graphicsLayer.toImageBitmap().asAndroidBitmap() }
+                fileName = sanitizeFileName("LiturgX_${kindLabel}_$citation") + ".png",
+                getBitmap = { graphicsLayer.toImageBitmap().asAndroidBitmap() },
+                modifier = Modifier.widthIn(max = 460.dp),
             )
-
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Gusa nje ya kadi kufunga",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

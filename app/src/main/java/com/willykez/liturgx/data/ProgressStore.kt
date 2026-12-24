@@ -26,6 +26,16 @@ class ProgressStore(context: Context) {
         }
     }
 
+    fun removeOpen(date: LocalDate) {
+        val key = date.toString()
+        val current = prefs.getStringSet(KEY_OPENED_DATES, emptySet()) ?: emptySet()
+        if (key in current) {
+            prefs.edit().putStringSet(KEY_OPENED_DATES, current - key).apply()
+        }
+    }
+
+    fun isOpened(date: LocalDate): Boolean = date in openedDates()
+
     fun openedDates(): Set<LocalDate> =
         (prefs.getStringSet(KEY_OPENED_DATES, emptySet()) ?: emptySet())
             .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }

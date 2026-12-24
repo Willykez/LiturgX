@@ -2,34 +2,39 @@ package com.willykez.liturgx.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.willykez.liturgx.R
 
-// Scripture reads like it's printed in a missal (serif); UI chrome stays clean sans-serif.
-val ScriptureFont = FontFamily.Serif
-val ChromeFont = FontFamily.SansSerif
+/** Editorial serif for liturgical titles, dates, and Scripture passages. */
+val SerifFont = FontFamily(
+    Font(R.font.newsreader, FontWeight.Normal),
+    Font(R.font.newsreader, FontWeight.Medium),
+    Font(R.font.newsreader, FontWeight.SemiBold),
+    Font(R.font.newsreader, FontWeight.Bold),
+)
 
-/**
- * User-facing choice, persisted via SettingsStore -- an accessibility control, not a cosmetic
- * one: scales every TextStyle's fontSize (and lineHeight, so lines don't start overlapping at
- * larger sizes) app-wide via [scaledTypography], the same shape Android's own system text-size
- * setting takes, rather than a "reading mode" that only touches Scripture text and leaves
- * button labels and dialogs behind at the base size.
- *
- * Previously a fixed 4-step enum (Ndogo/Wastani/Kubwa/Kubwa Zaidi); now a continuous factor
- * driven by a Material3 [androidx.compose.material3.Slider] in Settings, so a person can dial
- * in exactly the size that's comfortable instead of picking the nearest of four presets.
- */
+/** Crisp native sans-serif for navigation, labels, controls, and metadata. */
+val SansFont = FontFamily(
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter, FontWeight.Medium),
+    Font(R.font.inter, FontWeight.SemiBold),
+    Font(R.font.inter, FontWeight.Bold),
+)
+
+// Backwards-compatible aliases used by existing share card / dialog components.
+val ScriptureFont: FontFamily = SerifFont
+val ChromeFont: FontFamily = SansFont
+
 object TextScale {
     const val MIN = 0.85f
-    const val MAX = 1.5f
+    const val MAX = 1.45f
     const val DEFAULT = 1.0f
 
     fun coerce(value: Float): Float = value.coerceIn(MIN, MAX)
 
-    /** Back-compat: the old build stored one of four named presets. Map them onto the new
-     *  continuous range so nobody's saved preference silently resets on upgrade. */
     fun fromLegacyName(name: String): Float? = when (name) {
         "NDOGO" -> 0.9f
         "WASTANI" -> 1.0f
@@ -40,32 +45,103 @@ object TextScale {
 }
 
 val LiturgXTypography = Typography(
-    displaySmall = TextStyle(fontFamily = ScriptureFont, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp),
-    headlineSmall = TextStyle(fontFamily = ScriptureFont, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-    titleMedium = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-    titleSmall = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.8.sp),
-    bodyLarge = TextStyle(fontFamily = ScriptureFont, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 26.sp),
-    bodyMedium = TextStyle(fontFamily = ScriptureFont, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
-    labelLarge = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-    labelMedium = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.6.sp),
-    labelSmall = TextStyle(fontFamily = ChromeFont, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.6.sp),
+    displaySmall = TextStyle(
+        fontFamily = SerifFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.4).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = SerifFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.25).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = SerifFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.15).sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.2).sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.1).sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = SerifFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = 18.sp,
+        lineHeight = 28.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.25.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = SansFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.7.sp,
+    ),
 )
 
 fun scaledTypography(scale: Float): Typography {
     if (scale == 1.0f) return LiturgXTypography
     fun TextStyle.scaled() = copy(
         fontSize = fontSize * scale,
-        lineHeight = if (lineHeight.isSp) lineHeight * scale else lineHeight
+        lineHeight = if (lineHeight.isSp) lineHeight * scale else lineHeight,
     )
     return Typography(
         displaySmall = LiturgXTypography.displaySmall.scaled(),
+        headlineMedium = LiturgXTypography.headlineMedium.scaled(),
         headlineSmall = LiturgXTypography.headlineSmall.scaled(),
         titleLarge = LiturgXTypography.titleLarge.scaled(),
         titleMedium = LiturgXTypography.titleMedium.scaled(),
         titleSmall = LiturgXTypography.titleSmall.scaled(),
         bodyLarge = LiturgXTypography.bodyLarge.scaled(),
         bodyMedium = LiturgXTypography.bodyMedium.scaled(),
+        bodySmall = LiturgXTypography.bodySmall.scaled(),
         labelLarge = LiturgXTypography.labelLarge.scaled(),
         labelMedium = LiturgXTypography.labelMedium.scaled(),
         labelSmall = LiturgXTypography.labelSmall.scaled(),

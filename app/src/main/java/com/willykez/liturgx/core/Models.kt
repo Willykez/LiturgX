@@ -3,13 +3,15 @@ package com.willykez.liturgx.core
 import java.time.LocalDate
 
 /** The nine liturgical seasons/blocks as used throughout the dataset. */
-enum class Season(val key: String, val label: String) {
-    MAJILIO("majilio", "Majilio"),
-    NOELI("noeli", "Noeli"),
-    KWARESIMA("kwaresima", "Kwaresima"),
-    PASAKA("pasaka", "Pasaka"),
-    MUDA_WA_KAWAIDA("muda_wa_kawaida", "Muda wa Kawaida"),
-    SIKUKUU_MAALUM("sikukuu_maalum", "Sikukuu Maalum");
+enum class Season(val key: String, val label: String, val englishLabel: String) {
+    MAJILIO("majilio", "Majilio", "Advent"),
+    NOELI("noeli", "Noeli", "Christmas"),
+    KWARESIMA("kwaresima", "Kwaresima", "Lent"),
+    PASAKA("pasaka", "Pasaka", "Easter"),
+    MUDA_WA_KAWAIDA("muda_wa_kawaida", "Muda wa Kawaida", "Ordinary Time"),
+    SIKUKUU_MAALUM("sikukuu_maalum", "Sikukuu Maalum", "Special Feast");
+
+    fun labelFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishLabel else label
 
     companion object {
         fun fromKey(key: String) = entries.first { it.key == key }
@@ -17,12 +19,15 @@ enum class Season(val key: String, val label: String) {
 }
 
 /** Liturgical colour — drives the whole visual identity of a given day. */
-enum class LiturgicalColor(val swahili: String, val hex: Long) {
-    ZAMBARAU("zambarau", 0xFF5B3A8E),   // purple — Advent & Lent
-    NYEUPE("nyeupe", 0xFFC9A227),       // white/gold — Christmas, Easter, feasts of the Lord/Mary
-    NYEKUNDU("nyekundu", 0xFF9E1B32),   // red — Passion, Pentecost, martyrs
-    KIJANI("kijani", 0xFF1F6F4A),       // green — Ordinary Time
-    WARIDI("waridi", 0xFFD98CB3);       // rose — Gaudete/Laetare Sundays
+enum class LiturgicalColor(val swahili: String, val english: String, val hex: Long) {
+    ZAMBARAU("zambarau", "violet", 0xFF5B3A8E),   // purple — Advent & Lent
+    NYEUPE("nyeupe", "white", 0xFFC9A227),       // white/gold — Christmas, Easter, feasts of the Lord/Mary
+    NYEKUNDU("nyekundu", "red", 0xFF9E1B32),     // red — Passion, Pentecost, martyrs
+    KIJANI("kijani", "green", 0xFF1F6F4A),       // green — Ordinary Time
+    WARIDI("waridi", "rose", 0xFFD98CB3);        // rose — Gaudete/Laetare Sundays
+
+    fun labelFor(lang: AppLanguage): String =
+        (if (lang == AppLanguage.EN) english else swahili).replaceFirstChar { it.uppercase() }
 
     companion object {
         fun fromSwahili(s: String?): LiturgicalColor =

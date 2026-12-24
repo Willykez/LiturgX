@@ -91,4 +91,69 @@ class LectionaryDao(private val db: SQLiteDatabase) {
         }
         return results
     }
+
+    fun allPrefaces(): List<com.willykez.liturgx.core.LiturgicalPreface> {
+        val results = mutableListOf<com.willykez.liturgx.core.LiturgicalPreface>()
+        db.rawQuery("SELECT id, kipindi, kipande, prefasi, tukio FROM prefasi_za_liturujia ORDER BY id", null).use { c ->
+            while (c.moveToNext()) {
+                results.add(
+                    com.willykez.liturgx.core.LiturgicalPreface(
+                        id = c.getInt(0),
+                        kipindi = c.getString(1).orEmpty(),
+                        kipande = c.getString(2).orEmpty(),
+                        prefasi = c.getString(3).orEmpty(),
+                        tukio = c.getString(4).orEmpty(),
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    fun allPrecedenceRules(): List<com.willykez.liturgx.core.PrecedenceRule> {
+        val results = mutableListOf<com.willykez.liturgx.core.PrecedenceRule>()
+        db.rawQuery("SELECT ngazi, daraja, maelezo FROM daraja_precedence ORDER BY ngazi", null).use { c ->
+            while (c.moveToNext()) {
+                results.add(
+                    com.willykez.liturgx.core.PrecedenceRule(
+                        ngazi = c.getInt(0),
+                        daraja = c.getString(1).orEmpty(),
+                        maelezo = c.getString(2).orEmpty(),
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    fun allColorMeanings(): List<com.willykez.liturgx.core.ColorMeaning> {
+        val results = mutableListOf<com.willykez.liturgx.core.ColorMeaning>()
+        db.rawQuery("SELECT rangi, maelezo FROM rangi_za_liturujia", null).use { c ->
+            while (c.moveToNext()) {
+                results.add(
+                    com.willykez.liturgx.core.ColorMeaning(
+                        rangi = c.getString(0).orEmpty(),
+                        maelezo = c.getString(1).orEmpty(),
+                    )
+                )
+            }
+        }
+        return results
+    }
+
+    fun allYearCycles(): List<com.willykez.liturgx.core.YearCycleEntry> {
+        val results = mutableListOf<com.willykez.liturgx.core.YearCycleEntry>()
+        db.rawQuery("SELECT mwaka, mzunguko_wa_dominika, mzunguko_wa_wiki FROM mizunguko_ya_miaka ORDER BY mwaka", null).use { c ->
+            while (c.moveToNext()) {
+                results.add(
+                    com.willykez.liturgx.core.YearCycleEntry(
+                        mwaka = c.getInt(0),
+                        mzungukoWaDominika = c.getString(1).orEmpty(),
+                        mzungukoWaWiki = c.getString(2).orEmpty(),
+                    )
+                )
+            }
+        }
+        return results
+    }
 }

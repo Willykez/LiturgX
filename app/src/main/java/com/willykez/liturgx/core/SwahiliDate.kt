@@ -21,13 +21,54 @@ object SwahiliDate {
         DayOfWeek.SUNDAY to "Jumapili"
     )
 
-    /** The full Swahili month name, e.g. "Agosti" for 8. Shared single source for both the
-     *  dataset date-string formats below and any UI display formatting (calendar headers,
-     *  headlines) -- previously duplicated as a second private list in the UI layer. */
-    fun monthName(monthValue: Int): String = fullMonths.getValue(monthValue)
+    private val fullEnglishMonths = mapOf(
+        1 to "January", 2 to "February", 3 to "March", 4 to "April",
+        5 to "May", 6 to "June", 7 to "July", 8 to "August",
+        9 to "September", 10 to "October", 11 to "November", 12 to "December"
+    )
 
-    /** The full Swahili weekday name, e.g. "Jumamosi" for Saturday. */
-    fun weekdayName(dayOfWeek: DayOfWeek): String = fullWeekdays.getValue(dayOfWeek)
+    private val fullEnglishWeekdays = mapOf(
+        DayOfWeek.MONDAY to "Monday", DayOfWeek.TUESDAY to "Tuesday", DayOfWeek.WEDNESDAY to "Wednesday",
+        DayOfWeek.THURSDAY to "Thursday", DayOfWeek.FRIDAY to "Friday", DayOfWeek.SATURDAY to "Saturday",
+        DayOfWeek.SUNDAY to "Sunday"
+    )
+
+    private val shortSwahiliWeekdays = mapOf(
+        DayOfWeek.MONDAY to "Jtt", DayOfWeek.TUESDAY to "Jnn", DayOfWeek.WEDNESDAY to "Jtn",
+        DayOfWeek.THURSDAY to "Alh", DayOfWeek.FRIDAY to "Ijm", DayOfWeek.SATURDAY to "Jms",
+        DayOfWeek.SUNDAY to "Jpl"
+    )
+
+    private val shortEnglishWeekdays = mapOf(
+        DayOfWeek.MONDAY to "Mon", DayOfWeek.TUESDAY to "Tue", DayOfWeek.WEDNESDAY to "Wed",
+        DayOfWeek.THURSDAY to "Thu", DayOfWeek.FRIDAY to "Fri", DayOfWeek.SATURDAY to "Sat",
+        DayOfWeek.SUNDAY to "Sun"
+    )
+
+    /** The full Swahili month name, e.g. "Agosti" for 8. Shared single source for both the
+     *  dataset date-string formats below and any UI display formatting. */
+    fun monthName(monthValue: Int, lang: AppLanguage = AppLanguage.SW): String =
+        (if (lang == AppLanguage.EN) fullEnglishMonths else fullMonths).getValue(monthValue)
+
+    /** The full weekday name in Swahili or English. */
+    fun weekdayName(dayOfWeek: DayOfWeek, lang: AppLanguage = AppLanguage.SW): String =
+        (if (lang == AppLanguage.EN) fullEnglishWeekdays else fullWeekdays).getValue(dayOfWeek)
+
+    /** Short 3-letter weekday header for calendar grids. */
+    fun shortWeekday(dayOfWeek: DayOfWeek, lang: AppLanguage = AppLanguage.SW): String =
+        (if (lang == AppLanguage.EN) shortEnglishWeekdays else shortSwahiliWeekdays).getValue(dayOfWeek)
+
+    /** Full localized display date, e.g. "Jumamosi, 24 Desemba 2026" or "Saturday, 24 December 2026". */
+    fun displayDate(date: LocalDate, lang: AppLanguage = AppLanguage.SW): String =
+        "${weekdayName(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang)} ${date.year}"
+
+    /** Compact localized date for upcoming rows, e.g. "Jumamosi, 24 Des" or "Sat, 24 Dec". */
+    fun shortDisplayDate(date: LocalDate, lang: AppLanguage = AppLanguage.SW): String =
+        if (lang == AppLanguage.EN) {
+            "${shortWeekday(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang).take(3)}"
+        } else {
+            "${weekdayName(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang).take(3)}"
+        }
 
     /** Used by `kalenda_ya_watakatifu.tarehe` and `sikukuu_maalum` day fields, e.g. "Februari 5". */
     fun full(date: LocalDate): String = "${monthName(date.monthValue)} ${date.dayOfMonth}"

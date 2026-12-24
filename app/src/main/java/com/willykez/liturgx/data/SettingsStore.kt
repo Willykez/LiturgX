@@ -97,4 +97,19 @@ class SettingsStore(context: Context) {
     fun saveUseLiturgicalBackground(enabled: Boolean) {
         prefs.edit().putBoolean("use_liturgical_background", enabled).apply()
     }
+
+    fun loadLanguage(): com.willykez.liturgx.core.AppLanguage {
+        val stored = prefs.getString("app_language", null)
+        if (stored != null) return com.willykez.liturgx.core.AppLanguage.fromCode(stored)
+        val systemLang = java.util.Locale.getDefault().language
+        return if (systemLang.startsWith("en")) {
+            com.willykez.liturgx.core.AppLanguage.EN
+        } else {
+            com.willykez.liturgx.core.AppLanguage.SW
+        }
+    }
+
+    fun saveLanguage(language: com.willykez.liturgx.core.AppLanguage) {
+        prefs.edit().putString("app_language", language.code).apply()
+    }
 }

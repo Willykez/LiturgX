@@ -1,22 +1,42 @@
 package com.willykez.liturgx.ui.components
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextSnippet
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,12 +44,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import com.willykez.liturgx.core.AppStrings
+import com.willykez.liturgx.core.LiturgicalPreface
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.core.SwahiliDate
 import com.willykez.liturgx.data.DayResult
@@ -47,50 +68,54 @@ private enum class SharePreparing { NONE, TEXT, PDF }
 @Composable
 fun DailyReadingsView(
     dayResult: DayResult,
-    extraHeaderContent: (@Composable () -> Unit)? = null,
-    extraFooterContent: (@Composable () -> Unit)? = null,
+    isBibleAvailable: Boolean,
+    preface: LiturgicalPreface? = null,
     showHeader: Boolean = true,
+    isCompleted: Boolean = false,
+    onToggleCompleted: (() -> Unit)? = null,
+    extraFooterContent: (@Composable () -> Unit)? = null,
     onOpenInBible: ((bookId: Int, chapterNum: Int, verseNum: Int) -> Unit)? = null,
     onOpenSaint: ((saintId: Int) -> Unit)? = null,
-    onHeaderTextChange: ((title: String, subtitle: String?) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val lang = LocalAppLanguage.current
     val resolved = dayResult.resolved
     val accent = seasonAccent(resolved.color)
+    val onBg = MaterialTheme.colorScheme.onBackground
     val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
     val d = resolved.date
-    val dateLine = "${SwahiliDate.weekdayName(d.dayOfWeek)}, ${d.dayOfMonth} ${SwahiliDate.monthName(d.monthValue)} ${d.year}"
-    val seasonLabel = resolved.overridingSaint?.jina ?: resolved.label
-
-    // Reports the plain date/season-name pair up to the shared collapsing top bar (see
-    // Navigation.kt) when this is Home's own header (showHeader) -- the richer content below
-    // (the liturgical-colour seal, the colour/cycle line, the saint chip) stays in-screen since
-    // it's more than a plain title, not something the shared chrome tries to reproduce.
-    LaunchedEffect(showHeader, dateLine, seasonLabel) {
-        if (showHeader) onHeaderTextChange?.invoke(dateLine, seasonLabel)
-    }
+    val dateLine = "${SwahiliDate.weekdayName(d.dayOfWeek, lang)}, ${d.dayOfMonth} ${SwahiliDate.monthName(d.monthValue, lang)} ${d.year}"
+    val title = resolved.overridingSaint?.jina ?: resolved.label
+    val colorName = resolved.color.labelFor(lang).replaceFirstChar { it.uppercase() }
 
     val context = LocalContext.current
     val repository = remember { BibleRepository(context.applicationContext) }
-    val tts = rememberTtsController()
+    val tts = rememberTtsController(lang)
     val scope = rememberCoroutineScope()
+
     var preparing by remember(dayResult) { mutableStateOf(SharePreparing.NONE) }
     var showShareMenu by remember(dayResult) { mutableStateOf(false) }
     var showImageCard by remember(dayResult) { mutableStateOf(false) }
     var dayCardReadings by remember(dayResult) { mutableStateOf<List<DayCardReading>?>(null) }
     var pdfFile by remember(dayResult) { mutableStateOf<java.io.File?>(null) }
     var showPdfPreview by remember(dayResult) { mutableStateOf(false) }
-    val items = ReadingPresenter.present(dayResult.readings)
+    var prefaceExpanded by remember(dayResult) { mutableStateOf(false) }
+
+    val items = remember(dayResult, lang) {
+        ReadingPresenter.present(dayResult.readings).map {
+            it.copy(label = ReadingPresenter.localizeLabel(it.label, it.kindKey, lang))
+        }
+    }
 
     suspend fun resolveDayCardReadings(): List<DayCardReading> =
         withContext(Dispatchers.IO) {
             items.map { item ->
-                val passage = repository.getPassage(item.citation)
+                val passage = if (isBibleAvailable) repository.getPassage(item.citation, language = lang) else null
                 DayCardReading(
                     kindLabel = item.label,
                     citation = item.citation,
                     passageText = passage?.renderedText() ?: item.citation,
-                    responseText = ReadingPresenter.massResponseFor(item.kindKey)
+                    responseText = ReadingPresenter.massResponseFor(item.kindKey, lang),
                 )
             }
         }
@@ -100,15 +125,19 @@ fun DailyReadingsView(
         preparing = SharePreparing.TEXT
         scope.launch {
             val passages = withContext(Dispatchers.IO) {
-                items.associate { it.citation to repository.getPassage(it.citation) }
+                if (isBibleAvailable) {
+                    items.associate { it.citation to repository.getPassage(it.citation, language = lang) }
+                } else {
+                    emptyMap()
+                }
             }
-            val text = DailyReadingShareFormatter.format(dayResult, dateLine, items, passages)
+            val text = DailyReadingShareFormatter.format(dayResult, dateLine, items, passages, language = lang)
             preparing = SharePreparing.NONE
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            context.startActivity(Intent.createChooser(sendIntent, "Shiriki Masomo"))
+            context.startActivity(Intent.createChooser(sendIntent, AppStrings.massReadings(lang)))
         }
     }
 
@@ -126,7 +155,7 @@ fun DailyReadingsView(
         scope.launch {
             val readings = resolveDayCardReadings()
             val file = withContext(Dispatchers.IO) {
-                DailyReadingPdfGenerator.generate(context, dateLine, seasonLabel, resolved.color, readings)
+                DailyReadingPdfGenerator.generate(context, dateLine, title, resolved.color, readings, language = lang)
             }
             preparing = SharePreparing.NONE
             pdfFile = file
@@ -136,131 +165,232 @@ fun DailyReadingsView(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (showHeader) 8.dp else 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        item {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick = { showShareMenu = true }, enabled = preparing == SharePreparing.NONE) {
-                            if (preparing != SharePreparing.NONE) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
-                            } else {
-                                Icon(Icons.Filled.IosShare, contentDescription = "Shiriki masomo ya siku", tint = onBgDim)
+        if (showHeader) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val eyebrow = buildString {
+                        append(resolved.season.labelFor(lang))
+                        resolved.cycleYear?.let { append(" \u00b7 ${AppStrings.yearCycleLabel(lang, it)}") }
+                        resolved.weekdayCycle?.let { append(" \u00b7 ${AppStrings.weekdayCycleLabel(lang, it)}") }
+                    }
+                    Text(
+                        text = eyebrow.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = onBg,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = dateLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onBgDim,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LiturgicalPill(label = colorName, dotColor = accent)
+                    }
+
+                    resolved.overridingSaint?.let { saint ->
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            onClick = { onOpenSaint?.invoke(saint.id) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.testTag("saint_rank_chip"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Star,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "${saint.daraja} \u00b7 ${resolved.label}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = onBg,
+                                )
                             }
-                        }
-                        DropdownMenu(expanded = showShareMenu, onDismissRequest = { showShareMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Shiriki kama Maandishi") },
-                                leadingIcon = { Icon(Icons.Filled.TextSnippet, contentDescription = null) },
-                                onClick = { showShareMenu = false; shareAsText() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Shiriki kama Picha") },
-                                leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
-                                onClick = { showShareMenu = false; shareAsImage() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Hifadhi kama PDF") },
-                                leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
-                                onClick = { showShareMenu = false; shareAsPdf() }
-                            )
                         }
                     }
-                }
 
-                if (showHeader) {
-                    val heroShape = RoundedCornerShape(24.dp)
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = heroShape,
-                                ambientColor = accent.copy(alpha = 0.22f),
-                                spotColor = accent.copy(alpha = 0.26f),
-                            )
-                            .clip(heroShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.05f))
-                                )
-                            )
-                            .border(1.dp, accent.copy(alpha = 0.22f), heroShape)
-                            .padding(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LiturgicalSeal(resolved.color, size = 48.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(seasonLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Rangi ya Liturujia: ${resolved.color.swahili}"
-                                            + (resolved.cycleYear?.let { " · Mwaka $it" } ?: "")
-                                            + (resolved.weekdayCycle?.let { " · Mzunguko $it" } ?: ""),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent
-                                )
-                            }
-                        }
-
-                        resolved.overridingSaint?.let { saint ->
-                            Spacer(Modifier.height(12.dp))
-                            AssistChip(
-                                text = "${saint.daraja} — ${resolved.label}",
-                                accentHex = accent,
-                                onClick = onOpenSaint?.let { open -> { open(saint.id) } }
-                            )
-                        }
-                        dayResult.optionalMemorial?.let { memorial ->
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Star, contentDescription = null, tint = onBgDim, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Leo pia ni ukumbusho wa hiari wa ${memorial.jina}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = onBgDim,
-                                    fontStyle = FontStyle.Italic
-                                )
-                            }
-                        }
+                    dayResult.optionalMemorial?.let { memorial ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = AppStrings.optionalMemorial(lang, memorial.jina),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = onBgDim,
+                            fontStyle = FontStyle.Italic,
+                        )
                     }
                 }
             }
         }
 
-        extraHeaderContent?.let { content ->
-            item { content() }
-        }
+        // Readings section inside one cohesive missal card
+        item {
+            Column {
+                MissalSectionHeader(
+                    title = AppStrings.massReadings(lang),
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onToggleCompleted != null) {
+                                Surface(
+                                    onClick = onToggleCompleted,
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isCompleted) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.testTag("mark_read_toggle"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCompleted) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                                            contentDescription = AppStrings.markReadDesc(lang, isCompleted),
+                                            tint = if (isCompleted) accent else onBgDim,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = if (isCompleted) AppStrings.readDone(lang) else AppStrings.markRead(lang),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isCompleted) accent else onBgDim,
+                                        )
+                                    }
+                                }
+                            }
 
-        items(items) { item ->
-            ReadingBlock(
-                kind = kindFor(item.kindKey),
-                citation = item.citation,
-                color = resolved.color,
-                dateText = dateLine,
-                seasonLabel = seasonLabel,
-                tts = tts,
-                label = item.label,
-                onOpenInBible = onOpenInBible
-            )
-        }
-
-        if (items.isEmpty()) {
-            item {
-                Text(
-                    "Hamna masomo yaliyopatikana kwa siku hii kwenye hifadhidata.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onBgDim
+                            Box {
+                                IconButton(
+                                    onClick = { showShareMenu = true },
+                                    enabled = preparing == SharePreparing.NONE,
+                                    modifier = Modifier.testTag("share_day_button"),
+                                ) {
+                                    if (preparing != SharePreparing.NONE) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = accent,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.IosShare,
+                                            contentDescription = AppStrings.shareDayReadings(lang),
+                                            tint = onBgDim,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showShareMenu,
+                                    onDismissRequest = { showShareMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(AppStrings.shareAsText(lang)) },
+                                        leadingIcon = { Icon(Icons.Filled.TextSnippet, contentDescription = null) },
+                                        onClick = { showShareMenu = false; shareAsText() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(AppStrings.shareAsImage(lang)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
+                                        onClick = { showShareMenu = false; shareAsImage() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(AppStrings.saveAsPdf(lang)) },
+                                        leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                                        onClick = { showShareMenu = false; shareAsPdf() },
+                                    )
+                                }
+                            }
+                        }
+                    },
                 )
+
+                if (items.isNotEmpty()) {
+                    MissalCard {
+                        items.forEachIndexed { index, item ->
+                            ReadingBlock(
+                                kind = kindFor(item.kindKey),
+                                citation = item.citation,
+                                color = resolved.color,
+                                dateText = dateLine,
+                                seasonLabel = title,
+                                tts = tts,
+                                isBibleAvailable = isBibleAvailable,
+                                label = item.label,
+                                onOpenInBible = if (isBibleAvailable) onOpenInBible else null,
+                            )
+                            if (index != items.lastIndex) MissalDivider()
+                        }
+                    }
+                } else {
+                    MissalEmptyState(
+                        icon = Icons.Filled.MenuBook,
+                        title = AppStrings.noReadingsTitle(lang),
+                        message = AppStrings.noReadingsBody(lang),
+                    )
+                }
+            }
+        }
+
+        // Liturgical Preface card (real data from prefasi_za_liturujia)
+        if (preface != null) {
+            item {
+                MissalCard(
+                    onClick = { prefaceExpanded = !prefaceExpanded },
+                    modifier = Modifier.testTag("preface_card"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = AppStrings.massPreface(lang),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onBgDim,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = preface.prefasi,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = onBg,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (prefaceExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = AppStrings.readScripture(lang, prefaceExpanded),
+                            tint = onBgDim,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    AnimatedVisibility(visible = prefaceExpanded) {
+                        Text(
+                            text = preface.tukio,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onBgDim,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -273,10 +403,10 @@ fun DailyReadingsView(
     if (showImageCard && cardReadings != null) {
         DailyShareCardDialog(
             dateText = dateLine,
-            seasonText = seasonLabel,
+            seasonText = title,
             readings = cardReadings,
             liturgicalColor = resolved.color,
-            onDismiss = { showImageCard = false }
+            onDismiss = { showImageCard = false },
         )
     }
 
@@ -285,23 +415,7 @@ fun DailyReadingsView(
         PdfPreviewDialog(
             file = currentPdfFile,
             color = resolved.color,
-            onDismiss = { showPdfPreview = false }
-        )
-    }
-}
-
-@Composable
-private fun AssistChip(text: String, accentHex: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)? = null) {
-    Surface(
-        color = accentHex.copy(alpha = 0.18f),
-        shape = MaterialTheme.shapes.small,
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    ) {
-        Text(
-            text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = accentHex
+            onDismiss = { showPdfPreview = false },
         )
     }
 }

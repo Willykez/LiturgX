@@ -5,43 +5,70 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.LiturgicalColor
 
-/**
- * The whole app is themed around a single idea: the liturgical colour of *today* IS the
- * app's accent colour. Everything — the hero card, the nav bar glow, the reading-card
- * borders — derives from whichever LiturgicalColor the resolver returns, so the app
- * visually changes its mood with the calendar, the way vestments do in church.
- *
- * That idea now works in two registers: a near-black "night vestment" dark theme, and a
- * warm-paper "open missal" light theme. Screens should never reach for a hardcoded colour —
- * always MaterialTheme.colorScheme.background / onBackground / onSurfaceVariant — so both
- * adapt automatically.
- */
+/** User-facing theme mode, persisted via SettingsStore. */
+enum class ThemeMode(val label: String, val englishLabel: String) {
+    SYSTEM("Mfumo", "System"),
+    LIGHT("Mwanga", "Light"),
+    DARK("Giza", "Dark");
 
-/** User-facing choice, persisted via SettingsStore; SYSTEM follows the device setting. */
-enum class ThemeMode(val label: String) {
-    SYSTEM("Fuata Mfumo"),
-    LIGHT("Mwanga"),
-    DARK("Giza")
+    fun labelFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishLabel else label
 }
 
-// --- Dark palette: near-black base, gives every season's colour room to glow ---
-val DarkBackground = Color(0xFF120F1A)
-val DarkSurface = Color(0xFF1B1726)
-val DarkOnBackground = Color(0xFFF6EFE1)       // warm parchment text
-val DarkOnSurfaceVariant = Color(0xFFCFC6B8)
+// Quiet Missal Light — warm ivory paper, deep ink, crisp hairlines.
+val IvoryBackground = Color(0xFFFCFBF8)
+val IvorySurface = Color(0xFFF5F3EE)
+val IvorySurfaceElevated = Color(0xFFFFFFFF)
+val IvoryInk = Color(0xFF181715)
+val IvoryInkMuted = Color(0xFF666159)
+val IvoryOutline = Color(0xFFD9D4CA)
+val IvoryOutlineVariant = Color(0xFFEAE6DD)
 
-// --- Light palette: warm paper base, ink-toned text — an open missal in daylight ---
-val LightBackground = Color(0xFFFBF6EA)
-val LightSurface = Color(0xFFF1E7D3)
-val LightOnBackground = Color(0xFF231D2E)      // deep plum-ink, not pure black
-val LightOnSurfaceVariant = Color(0xFF5D5568)
+// Quiet Missal Dark — calm obsidian, soft parchment ink, restrained borders.
+val ObsidianBackground = Color(0xFF101012)
+val ObsidianSurface = Color(0xFF19191C)
+val ObsidianSurfaceElevated = Color(0xFF212126)
+val ObsidianInk = Color(0xFFF2EFE9)
+val ObsidianInkMuted = Color(0xFFA09A90)
+val ObsidianOutline = Color(0xFF3A3840)
+val ObsidianOutlineVariant = Color(0xFF27262B)
 
-fun seasonAccent(color: LiturgicalColor): Color = Color(color.hex)
+// Backwards-compatible aliases referenced by existing utility files.
+val DarkBackground = ObsidianBackground
+val DarkSurface = ObsidianSurface
+val DarkOnBackground = ObsidianInk
+val DarkOnSurfaceVariant = ObsidianInkMuted
+val LightBackground = IvoryBackground
+val LightSurface = IvorySurface
+val LightOnBackground = IvoryInk
+val LightOnSurfaceVariant = IvoryInkMuted
 
-fun seasonAccentSoft(color: LiturgicalColor): Color = seasonAccent(color).copy(alpha = 0.16f)
+private val LocalLiturgicalDark = staticCompositionLocalOf { false }
+
+/** High-contrast, dignified liturgical pigments tuned per polarity. */
+fun liturgicalColorValue(color: LiturgicalColor, darkTheme: Boolean): Color = when (color) {
+    LiturgicalColor.ZAMBARAU -> if (darkTheme) Color(0xFFB394E8) else Color(0xFF5B3691)
+    LiturgicalColor.NYEUPE -> if (darkTheme) Color(0xFFDAB659) else Color(0xFF916E14)
+    LiturgicalColor.NYEKUNDU -> if (darkTheme) Color(0xFFE07385) else Color(0xFF9C1E33)
+    LiturgicalColor.KIJANI -> if (darkTheme) Color(0xFF6AC093) else Color(0xFF1C6B47)
+    LiturgicalColor.WARIDI -> if (darkTheme) Color(0xFFE597BD) else Color(0xFFB24E79)
+}
+
+/** Composable-friendly accent lookup matching current theme polarity. */
+@Composable
+fun seasonAccent(color: LiturgicalColor): Color =
+    liturgicalColorValue(color, LocalLiturgicalDark.current)
+
+@Composable
+fun seasonAccentSoft(color: LiturgicalColor): Color {
+    val dark = LocalLiturgicalDark.current
+    return liturgicalColorValue(color, dark).copy(alpha = if (dark) 0.14f else 0.09f)
+}
 
 @Composable
 fun isDarkThemeActive(mode: ThemeMode): Boolean = when (mode) {
@@ -51,34 +78,69 @@ fun isDarkThemeActive(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun LiturgXTheme(accent: LiturgicalColor, darkTheme: Boolean, textScale: Float = TextScale.DEFAULT, content: @Composable () -> Unit) {
-    val accentColor = seasonAccent(accent)
+fun LiturgXTheme(
+    accent: LiturgicalColor,
+    darkTheme: Boolean,
+    textScale: Float = TextScale.DEFAULT,
+    content: @Composable () -> Unit,
+) {
+    val primaryColor = liturgicalColorValue(accent, darkTheme)
     val scheme = if (darkTheme) {
         darkColorScheme(
-            primary = accentColor,
-            onPrimary = DarkOnBackground,
-            secondary = accentColor,
-            background = DarkBackground,
-            onBackground = DarkOnBackground,
-            surface = DarkSurface,
-            onSurface = DarkOnBackground,
-            surfaceVariant = DarkSurface,
-            onSurfaceVariant = DarkOnSurfaceVariant,
-            outline = DarkOnSurfaceVariant.copy(alpha = 0.3f)
+            primary = primaryColor,
+            onPrimary = ObsidianBackground,
+            primaryContainer = primaryColor.copy(alpha = 0.18f),
+            onPrimaryContainer = primaryColor,
+            secondary = primaryColor,
+            onSecondary = ObsidianBackground,
+            secondaryContainer = ObsidianSurfaceElevated,
+            onSecondaryContainer = ObsidianInk,
+            background = ObsidianBackground,
+            onBackground = ObsidianInk,
+            surface = ObsidianSurface,
+            onSurface = ObsidianInk,
+            surfaceVariant = ObsidianSurfaceElevated,
+            onSurfaceVariant = ObsidianInkMuted,
+            surfaceContainerLowest = ObsidianBackground,
+            surfaceContainerLow = ObsidianSurface,
+            surfaceContainer = ObsidianSurface,
+            surfaceContainerHigh = ObsidianSurfaceElevated,
+            surfaceContainerHighest = Color(0xFF28282E),
+            outline = ObsidianOutline,
+            outlineVariant = ObsidianOutlineVariant,
         )
     } else {
         lightColorScheme(
-            primary = accentColor,
-            onPrimary = LightBackground,
-            secondary = accentColor,
-            background = LightBackground,
-            onBackground = LightOnBackground,
-            surface = LightSurface,
-            onSurface = LightOnBackground,
-            surfaceVariant = LightSurface,
-            onSurfaceVariant = LightOnSurfaceVariant,
-            outline = LightOnSurfaceVariant.copy(alpha = 0.35f)
+            primary = primaryColor,
+            onPrimary = Color.White,
+            primaryContainer = primaryColor.copy(alpha = 0.12f),
+            onPrimaryContainer = primaryColor,
+            secondary = primaryColor,
+            onSecondary = Color.White,
+            secondaryContainer = IvorySurface,
+            onSecondaryContainer = IvoryInk,
+            background = IvoryBackground,
+            onBackground = IvoryInk,
+            surface = IvorySurfaceElevated,
+            onSurface = IvoryInk,
+            surfaceVariant = IvorySurface,
+            onSurfaceVariant = IvoryInkMuted,
+            surfaceContainerLowest = IvorySurfaceElevated,
+            surfaceContainerLow = IvoryBackground,
+            surfaceContainer = IvorySurface,
+            surfaceContainerHigh = Color(0xFFEFEDE7),
+            surfaceContainerHighest = Color(0xFFE7E3DA),
+            outline = IvoryOutline,
+            outlineVariant = IvoryOutlineVariant,
         )
     }
-    MaterialTheme(colorScheme = scheme, typography = scaledTypography(textScale), content = content)
+
+    CompositionLocalProvider(LocalLiturgicalDark provides darkTheme) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = scaledTypography(textScale),
+            shapes = LiturgXShapes,
+            content = content,
+        )
+    }
 }

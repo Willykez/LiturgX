@@ -2,26 +2,34 @@ package com.willykez.liturgx.ui.saved
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,26 +37,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.data.bible.BibleBookInfo
 import com.willykez.liturgx.data.bible.BibleBrowseRepository
 import com.willykez.liturgx.data.bible.BibleUserDataStore
-import com.willykez.liturgx.ui.components.OneUiGroupCard
-import com.willykez.liturgx.ui.components.OneUiIconRow
-import com.willykez.liturgx.ui.components.OneUiRowDivider
-import com.willykez.liturgx.ui.components.OneUiSegmentedRow
+import com.willykez.liturgx.ui.components.MissalCard
+import com.willykez.liturgx.ui.components.MissalDivider
+import com.willykez.liturgx.ui.components.MissalEmptyState
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.seasonAccent
 
-private enum class SavedTab(val label: String) { BOOKMARKS("Alama"), HIGHLIGHTS("Iliyoangaziwa"), NOTES("Dokezo") }
+private enum class SavedTab {
+    BOOKMARKS, HIGHLIGHTS, NOTES;
 
-/** Fixed per-type colors (rather than the liturgical accent) since these three types need to
- *  read as distinct categories even though only one tab's worth is on screen at a time. */
-private val BOOKMARK_COLOR = Color(0xFF4285F4)
-private val HIGHLIGHT_COLOR = Color(0xFFF9A825)
-private val NOTE_COLOR = Color(0xFF00897B)
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        BOOKMARKS -> AppStrings.bibleSavedBookmarks(lang)
+        HIGHLIGHTS -> AppStrings.bibleSavedHighlights(lang)
+        NOTES -> AppStrings.bibleSavedNotes(lang)
+    }
+}
+
+private val BOOKMARK_COLOR = Color(0xFF3B73C4)
+private val HIGHLIGHT_COLOR = Color(0xFFC48B1A)
+private val NOTE_COLOR = Color(0xFF0E7C71)
 
 private data class SavedEntry(
     val key: String,
@@ -57,43 +75,37 @@ private data class SavedEntry(
     val verseNum: Int,
     val bookName: String,
     val text: String,
-    val note: String? = null
+    val note: String? = null,
 )
 
-/**
- * "Yaliyohifadhiwa" -- everything bookmarked, highlighted, or noted from the Bible tab, in one
- * place, matching BibliaApp's dedicated Saved screen. Each store only remembers an address
- * ("bookId:chapter:verse"), so every entry is resolved back into a book name and verse text
- * here via [repository] before it's shown -- if a verse address is somehow stale (e.g. the
- * bundled Bible data changed), it's silently skipped rather than shown broken.
- *
- * One UI-style grouped list: entries sit inside a single [OneUiGroupCard], each with a colored
- * icon circle (fixed per type -- blue for bookmarks, gold for highlights, teal for notes) rather
- * than the earlier flat hairline list.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedScreen(
     books: List<BibleBookInfo>,
     color: LiturgicalColor,
+    isBibleAvailable: Boolean,
     onSelectVerse: (bookId: Int, chapterNum: Int, verseNum: Int) -> Unit,
-    onHeaderTextChange: (title: String, subtitle: String?) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val lang = LocalAppLanguage.current
     val context = LocalContext.current
     val repository = remember { BibleBrowseRepository(context.applicationContext) }
     val userData = remember { BibleUserDataStore(context) }
     val accent = seasonAccent(color)
-    val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
 
-    LaunchedEffect(Unit) {
-        onHeaderTextChange("Yaliyohifadhiwa", null)
+    if (!isBibleAvailable) {
+        MissalEmptyState(
+            icon = Icons.Outlined.BookmarkBorder,
+            title = AppStrings.bibleSavedTab(lang),
+            message = AppStrings.bibleSavedNeedDb(lang),
+            modifier = modifier,
+        )
+        return
     }
 
     var tab by remember { mutableStateOf(SavedTab.BOOKMARKS) }
-    // Bumped after any remove action so the list re-resolves against the store's current state.
-    var version by remember { mutableStateOf(0) }
-
-    val bookNameById = remember(books) { books.associate { it.id to it.name } }
+    var version by remember { mutableIntStateOf(0) }
+    val bookNameById = remember(books, lang) { books.associate { it.id to it.nameFor(lang) } }
 
     fun resolve(key: String, note: String? = null): SavedEntry? {
         val parts = key.split(":")
@@ -102,11 +114,11 @@ fun SavedScreen(
         val chapterNum = parts[1].toIntOrNull() ?: return null
         val verseNum = parts[2].toIntOrNull() ?: return null
         val bookName = bookNameById[bookId] ?: return null
-        val text = repository.verseAt(bookId, chapterNum, verseNum) ?: return null
+        val text = repository.verseAt(bookId, chapterNum, verseNum, lang) ?: return null
         return SavedEntry(key, bookId, chapterNum, verseNum, bookName, text, note)
     }
 
-    val entries = remember(tab, version, books) {
+    val entries = remember(tab, version, books, lang) {
         when (tab) {
             SavedTab.BOOKMARKS -> userData.allBookmarkKeys().mapNotNull { resolve(it) }
             SavedTab.HIGHLIGHTS -> userData.allHighlightKeys().mapNotNull { resolve(it) }
@@ -114,39 +126,57 @@ fun SavedScreen(
         }.sortedWith(compareBy({ it.bookId }, { it.chapterNum }, { it.verseNum }))
     }
 
-    Column(modifier.fillMaxSize().padding(top = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
+    Column(modifier = modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
-            OneUiSegmentedRow(
-                options = SavedTab.entries.map { it to it.label },
-                selected = tab,
-                accent = accent,
-                onSelect = { tab = it },
-            )
-        }
-
-        if (entries.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    when (tab) {
-                        SavedTab.BOOKMARKS -> "Bado hujaweka alama kwenye mstari wowote."
-                        SavedTab.HIGHLIGHTS -> "Bado hujaangazia mstari wowote."
-                        SavedTab.NOTES -> "Bado hujaandika dokezo lolote."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onBgDim,
-                    modifier = Modifier.padding(horizontal = 40.dp)
+            SavedTab.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = tab == option,
+                    onClick = { tab = option },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = SavedTab.entries.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = accent.copy(alpha = 0.14f),
+                        activeContentColor = accent,
+                        activeBorderColor = accent.copy(alpha = 0.35f),
+                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    label = { Text(option.labelFor(lang), maxLines = 1) },
+                    modifier = Modifier.testTag("saved_tab_${option.name.lowercase()}"),
                 )
             }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        if (entries.isEmpty()) {
+            MissalEmptyState(
+                icon = when (tab) {
+                    SavedTab.BOOKMARKS -> Icons.Outlined.BookmarkBorder
+                    SavedTab.HIGHLIGHTS -> Icons.Filled.Highlight
+                    SavedTab.NOTES -> Icons.Filled.NoteAlt
+                },
+                title = tab.labelFor(lang),
+                message = when (tab) {
+                    SavedTab.BOOKMARKS -> AppStrings.bibleEmptyBookmarks(lang)
+                    SavedTab.HIGHLIGHTS -> AppStrings.bibleEmptyHighlights(lang)
+                    SavedTab.NOTES -> AppStrings.bibleEmptyNotes(lang)
+                },
+            )
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
+            ) {
                 item {
-                    OneUiGroupCard {
+                    MissalCard {
                         entries.forEachIndexed { index, entry ->
                             SavedEntryRow(
                                 tab = tab,
                                 entry = entry,
+                                removeLabel = AppStrings.remove(lang),
                                 onClick = { onSelectVerse(entry.bookId, entry.chapterNum, entry.verseNum) },
                                 onRemove = {
                                     when (tab) {
@@ -155,9 +185,9 @@ fun SavedScreen(
                                         SavedTab.NOTES -> userData.removeNote(entry.key)
                                     }
                                     version++
-                                }
+                                },
                             )
-                            if (index != entries.lastIndex) OneUiRowDivider()
+                            if (index != entries.lastIndex) MissalDivider(startIndent = 16.dp)
                         }
                     }
                 }
@@ -167,8 +197,14 @@ fun SavedScreen(
 }
 
 @Composable
-private fun SavedEntryRow(tab: SavedTab, entry: SavedEntry, onClick: () -> Unit, onRemove: () -> Unit) {
-    val accent = when (tab) {
+private fun SavedEntryRow(
+    tab: SavedTab,
+    entry: SavedEntry,
+    removeLabel: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val typeColor = when (tab) {
         SavedTab.BOOKMARKS -> BOOKMARK_COLOR
         SavedTab.HIGHLIGHTS -> HIGHLIGHT_COLOR
         SavedTab.NOTES -> NOTE_COLOR
@@ -178,38 +214,54 @@ private fun SavedEntryRow(tab: SavedTab, entry: SavedEntry, onClick: () -> Unit,
         SavedTab.HIGHLIGHTS -> Icons.Filled.Highlight
         SavedTab.NOTES -> Icons.Filled.NoteAlt
     }
+    val onBg = MaterialTheme.colorScheme.onSurface
     val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column {
-        OneUiIconRow(
-            icon = icon,
-            iconBackground = accent,
-            title = "${entry.bookName} ${entry.chapterNum}:${entry.verseNum}",
-            onClick = onClick,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Close, contentDescription = "Ondoa", tint = onBgDim)
-            }
-        }
-        Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)) {
-            Text(
-                entry.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = onBgDim,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (entry.note != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(icon, contentDescription = null, tint = typeColor, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    entry.note,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp)
+                    text = "${entry.bookName} ${entry.chapterNum}:${entry.verseNum}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = SerifFont),
+                    color = onBg,
                 )
             }
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Filled.Close, contentDescription = removeLabel, tint = onBgDim, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(
+            text = entry.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = onBgDim,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = 12.dp),
+        )
+        if (!entry.note.isNullOrBlank()) {
+            Text(
+                text = entry.note,
+                style = MaterialTheme.typography.bodySmall,
+                fontStyle = FontStyle.Italic,
+                color = typeColor,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, end = 12.dp),
+            )
         }
     }
 }

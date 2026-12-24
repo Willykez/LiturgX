@@ -4,13 +4,10 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,38 +16,37 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.Highlight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material.icons.filled.Notes
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.TextIncrease
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,57 +55,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.EpiphanyMode
 import com.willykez.liturgx.core.LiturgicalColor
 import com.willykez.liturgx.core.RegionSettings
+import com.willykez.liturgx.data.bible.BibleDatabaseHelper
 import com.willykez.liturgx.data.bible.BibleUserDataStore
 import com.willykez.liturgx.data.bible.ReadingPrefsStore
 import com.willykez.liturgx.data.bible.ScriptureFontStyle
-import com.willykez.liturgx.data.sharing.PdfShareUtils
 import com.willykez.liturgx.data.sharing.YearlyLectionaryPdfGenerator
-import com.willykez.liturgx.ui.components.OneUiGroupCard
-import com.willykez.liturgx.ui.components.OneUiIconRow
-import com.willykez.liturgx.ui.components.OneUiRowDivider
-import com.willykez.liturgx.ui.components.OneUiSectionLabel
-import com.willykez.liturgx.ui.components.OneUiSegmentedRow
-import com.willykez.liturgx.ui.components.OneUiSwitchRow
+import com.willykez.liturgx.ui.components.MissalCard
+import com.willykez.liturgx.ui.components.MissalDivider
+import com.willykez.liturgx.ui.components.MissalRow
+import com.willykez.liturgx.ui.components.MissalSectionHeader
+import com.willykez.liturgx.ui.components.PdfPreviewDialog
 import com.willykez.liturgx.ui.theme.TextScale
 import com.willykez.liturgx.ui.theme.ThemeMode
+import com.willykez.liturgx.ui.theme.seasonAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 
-/** One fixed color per row/section, One UI-style -- helps the eye tell rows apart at a glance
- *  rather than everything sharing one flat accent, while the liturgical accent colour is still
- *  what drives every selection state (segmented buttons, switches). */
-private val BLUE = Color(0xFF4285F4)
-private val PURPLE = Color(0xFF8E24AA)
-private val TEAL = Color(0xFF00897B)
-private val ORANGE = Color(0xFFFB8C00)
-private val RED = Color(0xFFE53935)
-private val INDIGO = Color(0xFF3949AB)
-private val PINK = Color(0xFFD81B60)
-private val GREEN = Color(0xFF43A047)
-private val BROWN = Color(0xFF6D4C41)
-private val GRAY = Color(0xFF757575)
-
-/**
- * Settings content for the app-wide [androidx.compose.material3.ModalBottomSheet] (see
- * [com.willykez.liturgx.ui.LiturgXApp]).
- *
- * Layout language: Samsung One UI / Google Settings-style grouped cards -- a rounded card per
- * section, a colored icon circle per row, MD3 segmented buttons for the multi-choice pickers
- * (theme mode, font style, PDF export mode) -- replacing the earlier flat hairline-list design.
- * Every setting, callback and piece of copy is unchanged from before; only the visual language
- * is new. The liturgical accent colour of the day still drives every selection state, which is
- * what keeps this screen feeling like LiturgX rather than a straight OneUI reskin.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheetContent(
     region: RegionSettings,
+    language: AppLanguage,
     themeMode: ThemeMode,
     currentColor: LiturgicalColor,
     reminderEnabled: Boolean,
@@ -120,6 +97,10 @@ fun SettingsSheetContent(
     verseReminderMinute: Int,
     textScale: Float,
     useLiturgicalBackground: Boolean,
+    isBibleAvailable: Boolean,
+    isBibleImported: Boolean,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onBibleDatabaseChanged: () -> Unit,
     onRegionChange: (RegionSettings) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onReminderEnabledChange: (Boolean) -> Unit,
@@ -129,273 +110,411 @@ fun SettingsSheetContent(
     onTextScaleChange: (Float) -> Unit,
     onUseLiturgicalBackgroundChange: (Boolean) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    val accent = Color(currentColor.hex)
+    val accent = seasonAccent(currentColor)
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     fun showTimePicker(hour: Int, minute: Int, onPicked: (Int, Int) -> Unit) {
         TimePickerDialog(context, { _, h, m -> onPicked(h, m) }, hour, minute, true).show()
     }
 
-    // Bible reading preferences and saved-data counts (bookmarks/highlights/notes) - these
-    // live in their own small stores (see ReadingPrefsStore, BibleUserDataStore) rather than
-    // the LectionaryViewModel above, since they're specific to the Bible tab. Local state here
-    // just mirrors what's on disk so the sheet reflects changes immediately.
     val readingPrefs = remember { ReadingPrefsStore(context) }
     val bibleUserData = remember { BibleUserDataStore(context) }
     var fontStyle by remember { mutableStateOf(readingPrefs.loadFontStyle()) }
     var verseNumbersVisible by remember { mutableStateOf(readingPrefs.loadVerseNumbersVisible()) }
     var paragraphMode by remember { mutableStateOf(readingPrefs.loadParagraphMode()) }
-    var dataVersion by remember { mutableStateOf(0) }
-    var clearBookmarksExpanded by remember { mutableStateOf(false) }
-    var clearHighlightsExpanded by remember { mutableStateOf(false) }
-    var clearNotesExpanded by remember { mutableStateOf(false) }
+    var dataVersion by remember { mutableIntStateOf(0) }
+    var clearConfirm by remember { mutableStateOf<String?>(null) }
+    var isImporting by remember { mutableStateOf(false) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isImporting = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { BibleDatabaseHelper.importFromUri(context, uri) }
+            isImporting = false
+            if (ok) {
+                Toast.makeText(context, AppStrings.bibleImportSuccess(language), Toast.LENGTH_LONG).show()
+                onBibleDatabaseChanged()
+            } else {
+                Toast.makeText(context, AppStrings.bibleImportFailed(language), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Column(modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-        // Header: plain title + subtitle, hairline rule beneath - same anatomy as every
-        // other top-of-screen header in the app now, not a one-off bespoke row.
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                Text("Mipangilio", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Mwonekano wa programu na mila za jimbo lako.",
-                    style = MaterialTheme.typography.labelMedium,
+                    AppStrings.settings(language),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    AppStrings.settingsSubtitle(language),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = "Funga")
+            IconButton(onClick = onClose, modifier = Modifier.testTag("settings_close_button")) {
+                Icon(Icons.Filled.Close, contentDescription = AppStrings.close(language))
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Spacer(Modifier.height(4.dp))
-
-            // --- USOMAJI (Bible reading preferences) --------------------------------
+            // --- LANGUAGE & APPEARANCE ---
             Column {
-                OneUiSectionLabel("USOMAJI")
-                OneUiGroupCard {
-                    OneUiSwitchRow(
-                        icon = Icons.Filled.FormatListNumbered,
-                        iconBackground = BLUE,
-                        title = "Namba za mstari",
-                        subtitle = "Onyesha namba ya kila mstari katika Biblia",
-                        checked = verseNumbersVisible,
-                        accent = accent,
-                        onCheckedChange = {
-                            verseNumbersVisible = it
-                            readingPrefs.saveVerseNumbersVisible(it)
-                        },
-                    )
-                    OneUiRowDivider()
-                    OneUiIconRow(icon = Icons.Filled.TextFields, iconBackground = PURPLE, title = "Aina ya maandishi")
-                    Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)) {
-                        OneUiSegmentedRow(
-                            options = listOf(
-                                ScriptureFontStyle.SERIF to "Klasiki",
-                                ScriptureFontStyle.SANS to "Rahisi",
-                                ScriptureFontStyle.MONO to "Namba",
-                            ),
-                            selected = fontStyle,
+                MissalSectionHeader(AppStrings.sectionAppearance(language))
+                MissalCard {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(AppStrings.languageLabel(language), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(10.dp))
+                        MinimalSegmentedRow(
+                            options = AppLanguage.entries.map { it to it.label },
+                            selected = language,
                             accent = accent,
-                            onSelect = { style ->
-                                fontStyle = style
-                                readingPrefs.saveFontStyle(style)
-                            },
+                            onSelect = onLanguageChange,
+                            tagPrefix = "settings_lang_",
                         )
                     }
-                    OneUiRowDivider()
-                    OneUiSwitchRow(
-                        icon = Icons.Filled.Notes,
-                        iconBackground = TEAL,
-                        title = "Hali ya kusoma: Aya",
-                        subtitle = "Onyesha kama kitabu, si mstari kwa mstari",
-                        checked = paragraphMode,
-                        accent = accent,
-                        onCheckedChange = {
-                            paragraphMode = it
-                            readingPrefs.saveParagraphMode(it)
-                        },
-                    )
-                }
-            }
-
-            // --- UKUMBUSHO ---------------------------------------------------------
-            Column {
-                OneUiSectionLabel("UKUMBUSHO")
-                OneUiGroupCard {
-                    OneUiIconRow(
-                        icon = Icons.Filled.NotificationsActive,
-                        iconBackground = ORANGE,
-                        title = "Kikumbusho cha Kila Siku",
-                        subtitle = "Masomo ya Kiliturujia ya siku, kwa wakati unaochagua",
-                    ) {
-                        ReminderSwitch(checked = reminderEnabled, onCheckedChange = onReminderEnabledChange, accent = accent)
-                    }
-                    if (reminderEnabled) {
-                        OneUiRowDivider()
-                        OneUiIconRow(
-                            icon = Icons.Filled.NotificationsActive,
-                            iconBackground = ORANGE,
-                            title = "Wakati",
-                            subtitle = "%02d:%02d".format(reminderHour, reminderMinute),
-                            onClick = { showTimePicker(reminderHour, reminderMinute, onReminderTimeChange) },
-                        )
-                    }
-                    OneUiRowDivider()
-                    OneUiIconRow(
-                        icon = Icons.Filled.FormatQuote,
-                        iconBackground = RED,
-                        title = "Neno la Kila Siku",
-                        subtitle = "Andiko fupi la kutafakari, huru dhidi ya masomo ya siku",
-                    ) {
-                        ReminderSwitch(checked = verseReminderEnabled, onCheckedChange = onVerseReminderEnabledChange, accent = accent)
-                    }
-                    if (verseReminderEnabled) {
-                        OneUiRowDivider()
-                        OneUiIconRow(
-                            icon = Icons.Filled.FormatQuote,
-                            iconBackground = RED,
-                            title = "Wakati",
-                            subtitle = "%02d:%02d".format(verseReminderHour, verseReminderMinute),
-                            onClick = { showTimePicker(verseReminderHour, verseReminderMinute, onVerseReminderTimeChange) },
-                        )
-                    }
-                }
-            }
-
-            // --- MWONEKANO -----------------------------------------------------------
-            Column {
-                OneUiSectionLabel("MWONEKANO")
-                OneUiGroupCard {
-                    OneUiIconRow(icon = Icons.Filled.Palette, iconBackground = INDIGO, title = "Mwonekano")
-                    Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)) {
-                        OneUiSegmentedRow(
-                            options = ThemeMode.entries.map { it to it.label },
+                    MissalDivider(startIndent = 16.dp)
+                    Column(Modifier.padding(16.dp)) {
+                        Text(AppStrings.themeLabel(language), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(10.dp))
+                        MinimalSegmentedRow(
+                            options = ThemeMode.entries.map { it to it.labelFor(language) },
                             selected = themeMode,
                             accent = accent,
                             onSelect = onThemeModeChange,
+                            tagPrefix = "settings_theme_",
                         )
                     }
-                    OneUiRowDivider()
-                    OneUiIconRow(icon = Icons.Filled.TextIncrease, iconBackground = PINK, title = "Ukubwa wa Maandishi")
-                    Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 10.dp)) {
-                        TextScaleSlider(textScale = textScale, onTextScaleChange = onTextScaleChange, accent = accent)
+                    MissalDivider(startIndent = 16.dp)
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        var sliderPos by remember(textScale) { mutableStateOf(textScale) }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(AppStrings.textSizeLabel(language), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${(sliderPos * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Slider(
+                            value = sliderPos,
+                            valueRange = TextScale.MIN..TextScale.MAX,
+                            onValueChange = { sliderPos = it },
+                            onValueChangeFinished = { onTextScaleChange(sliderPos) },
+                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
+                        )
                     }
-                    OneUiRowDivider()
-                    OneUiSwitchRow(
-                        icon = Icons.Filled.ColorLens,
-                        iconBackground = accent,
-                        title = "Rangi za Kiliturujia Nyuma",
-                        subtitle = "Onyesha rangi ya siku nyuma ya skrini; ukizima, mandhari ya programu tu",
-                        checked = useLiturgicalBackground,
-                        accent = accent,
-                        onCheckedChange = onUseLiturgicalBackgroundChange,
-                    )
-                }
-            }
-
-            // --- JIMBO (region-specific liturgical rules) --------------------------
-            Column {
-                OneUiSectionLabel("JIMBO LAKO")
-                OneUiGroupCard {
-                    OneUiSwitchRow(
-                        icon = Icons.Filled.Star,
-                        iconBackground = GREEN,
-                        title = "Epifania Ihamishiwe Dominika",
-                        subtitle = "Baadhi ya majimbo huadhimisha Jan 6 daima; mengine Dominika ya Jan 2-8",
-                        checked = region.epiphanyMode == EpiphanyMode.TRANSFERRED,
-                        accent = accent,
-                        onCheckedChange = { checked ->
-                            onRegionChange(region.copy(epiphanyMode = if (checked) EpiphanyMode.TRANSFERRED else EpiphanyMode.FIXED_JAN6))
+                    MissalDivider(startIndent = 16.dp)
+                    MissalRow(
+                        title = AppStrings.liturgicalBgTitle(language),
+                        subtitle = AppStrings.liturgicalBgSubtitle(language),
+                        trailing = {
+                            Switch(
+                                checked = useLiturgicalBackground,
+                                onCheckedChange = onUseLiturgicalBackgroundChange,
+                                colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                            )
                         },
                     )
-                    OneUiRowDivider()
-                    OneUiSwitchRow(
-                        icon = Icons.Filled.Upload,
-                        iconBackground = GREEN,
-                        title = "Shika Alhamisi",
-                        subtitle = "Kupaa kwa Bwana na Fungu Takatifu vishikwe Alhamisi, si Dominika",
-                        checked = region.keepThursdaySolemnities,
-                        accent = accent,
-                        onCheckedChange = { onRegionChange(region.copy(keepThursdaySolemnities = it)) },
-                    )
                 }
             }
 
-            // --- KALENDA YA MWAKA ---------------------------------------------------
+            // --- REMINDERS ---
             Column {
-                OneUiSectionLabel("KALENDA YA MWAKA")
-                OneUiGroupCard {
-                    OneUiIconRow(
-                        icon = Icons.Filled.CalendarMonth,
-                        iconBackground = BROWN,
-                        title = "Pakua Kalenda ya Mwaka",
-                        subtitle = "Dominika zote na Sikukuu Maalum za mwaka mzima, tayari kuchapishwa",
+                MissalSectionHeader(AppStrings.sectionReminders(language))
+                MissalCard {
+                    MissalRow(
+                        title = AppStrings.dailyReadingReminder(language),
+                        subtitle = AppStrings.dailyReadingReminderSub(language),
+                        trailing = {
+                            ReminderSwitch(checked = reminderEnabled, onCheckedChange = onReminderEnabledChange, accent = accent)
+                        },
                     )
-                    Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)) {
-                        YearlyPdfExportButton(region = region, accent = accent)
+                    AnimatedVisibility(visible = reminderEnabled) {
+                        Column {
+                            MissalDivider()
+                            MissalRow(
+                                title = AppStrings.readingTime(language),
+                                subtitle = "%02d:%02d".format(reminderHour, reminderMinute),
+                                leading = {
+                                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                },
+                                showChevron = true,
+                                onClick = { showTimePicker(reminderHour, reminderMinute, onReminderTimeChange) },
+                            )
+                        }
+                    }
+                    MissalDivider()
+                    MissalRow(
+                        title = AppStrings.verseReminder(language),
+                        subtitle = AppStrings.verseReminderSub(language),
+                        trailing = {
+                            ReminderSwitch(
+                                checked = verseReminderEnabled,
+                                onCheckedChange = onVerseReminderEnabledChange,
+                                accent = accent,
+                            )
+                        },
+                    )
+                    AnimatedVisibility(visible = verseReminderEnabled) {
+                        Column {
+                            MissalDivider()
+                            MissalRow(
+                                title = AppStrings.verseTime(language),
+                                subtitle = "%02d:%02d".format(verseReminderHour, verseReminderMinute),
+                                leading = {
+                                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                },
+                                showChevron = true,
+                                onClick = { showTimePicker(verseReminderHour, verseReminderMinute, onVerseReminderTimeChange) },
+                            )
+                        }
                     }
                 }
             }
 
-            // --- DATA YAKO (bookmarks / highlights / notes from the Bible tab) ------
+            // --- REGIONAL CUSTOMS ---
             Column {
-                OneUiSectionLabel("DATA YAKO")
-                OneUiGroupCard {
-                    dataVersion.let {
-                        ClearableDataRow(
-                            icon = Icons.Filled.Bookmark,
-                            title = "Alama",
-                            subtitle = "${bibleUserData.bookmarkCount()} mstari umewekwa alama",
-                            expanded = clearBookmarksExpanded,
-                            onToggleExpanded = { clearBookmarksExpanded = !clearBookmarksExpanded },
-                            onConfirmClear = { bibleUserData.clearBookmarks(); clearBookmarksExpanded = false; dataVersion++ },
+                MissalSectionHeader(AppStrings.sectionRegion(language))
+                MissalCard {
+                    MissalRow(
+                        title = AppStrings.epiphanyTitle(language),
+                        subtitle = AppStrings.epiphanySubtitle(language),
+                        trailing = {
+                            Switch(
+                                checked = region.epiphanyMode == EpiphanyMode.TRANSFERRED,
+                                onCheckedChange = { checked ->
+                                    onRegionChange(
+                                        region.copy(
+                                            epiphanyMode = if (checked) EpiphanyMode.TRANSFERRED else EpiphanyMode.FIXED_JAN6
+                                        )
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                            )
+                        },
+                    )
+                    MissalDivider()
+                    MissalRow(
+                        title = AppStrings.thursdayTitle(language),
+                        subtitle = AppStrings.thursdaySubtitle(language),
+                        trailing = {
+                            Switch(
+                                checked = region.keepThursdaySolemnities,
+                                onCheckedChange = { onRegionChange(region.copy(keepThursdaySolemnities = it)) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                            )
+                        },
+                    )
+                }
+            }
+
+            // --- BIBLE ---
+            Column {
+                MissalSectionHeader(AppStrings.sectionBible(language))
+                MissalCard {
+                    MissalRow(
+                        title = AppStrings.bibleDbRowTitle(language, isBibleAvailable),
+                        subtitle = AppStrings.bibleDbRowSub(language, isBibleAvailable),
+                        leading = {
+                            if (isImporting) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                            } else {
+                                Icon(Icons.Filled.UploadFile, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                            }
+                        },
+                        showChevron = !isImporting,
+                        onClick = if (!isImporting) {
+                            { importLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "application/vnd.sqlite3", "*/*")) }
+                        } else null,
+                    )
+                    if (isBibleImported) {
+                        MissalDivider()
+                        MissalRow(
+                            title = AppStrings.bibleRemoveImported(language),
+                            leading = {
+                                Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                            },
+                            onClick = {
+                                BibleDatabaseHelper.removeImported(context)
+                                onBibleDatabaseChanged()
+                            },
                         )
-                        OneUiRowDivider()
-                        ClearableDataRow(
-                            icon = Icons.Filled.Highlight,
-                            title = "Iliyoangaziwa",
-                            subtitle = "${bibleUserData.highlightCount()} mstari umeangaziwa",
-                            expanded = clearHighlightsExpanded,
-                            onToggleExpanded = { clearHighlightsExpanded = !clearHighlightsExpanded },
-                            onConfirmClear = { bibleUserData.clearHighlights(); clearHighlightsExpanded = false; dataVersion++ },
+                    }
+                    if (isBibleAvailable) {
+                        MissalDivider()
+                        MissalRow(
+                            title = AppStrings.verseNumbers(language),
+                            trailing = {
+                                Switch(
+                                    checked = verseNumbersVisible,
+                                    onCheckedChange = {
+                                        verseNumbersVisible = it
+                                        readingPrefs.saveVerseNumbersVisible(it)
+                                    },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                                )
+                            },
                         )
-                        OneUiRowDivider()
-                        ClearableDataRow(
-                            icon = Icons.Filled.NoteAlt,
-                            title = "Dokezo",
-                            subtitle = "${bibleUserData.noteCount()} dokezo limehifadhiwa",
-                            expanded = clearNotesExpanded,
-                            onToggleExpanded = { clearNotesExpanded = !clearNotesExpanded },
-                            onConfirmClear = { bibleUserData.clearNotes(); clearNotesExpanded = false; dataVersion++ },
+                        MissalDivider()
+                        Column(Modifier.padding(16.dp)) {
+                            Text(AppStrings.fontStyle(language), style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(10.dp))
+                            MinimalSegmentedRow(
+                                options = listOf(
+                                    ScriptureFontStyle.SERIF to AppStrings.fontSerif(language),
+                                    ScriptureFontStyle.SANS to AppStrings.fontSans(language),
+                                    ScriptureFontStyle.MONO to AppStrings.fontMono(language),
+                                ),
+                                selected = fontStyle,
+                                accent = accent,
+                                onSelect = { style ->
+                                    fontStyle = style
+                                    readingPrefs.saveFontStyle(style)
+                                },
+                            )
+                        }
+                        MissalDivider()
+                        MissalRow(
+                            title = AppStrings.paragraphMode(language),
+                            subtitle = AppStrings.paragraphModeSub(language),
+                            trailing = {
+                                Switch(
+                                    checked = paragraphMode,
+                                    onCheckedChange = {
+                                        paragraphMode = it
+                                        readingPrefs.saveParagraphMode(it)
+                                    },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                                )
+                            },
+                        )
+                        MissalDivider()
+                        dataVersion.let {
+                            val clearItems = listOf(
+                                Triple("bookmarks", AppStrings.clearBookmarks(language), AppStrings.savedCount(language, bibleUserData.bookmarkCount())),
+                                Triple("highlights", AppStrings.clearHighlights(language), AppStrings.savedCount(language, bibleUserData.highlightCount())),
+                                Triple("notes", AppStrings.clearNotes(language), AppStrings.savedCount(language, bibleUserData.noteCount())),
+                            )
+                            clearItems.forEachIndexed { idx, (key, title, sub) ->
+                                Column {
+                                    MissalRow(
+                                        title = title,
+                                        subtitle = sub,
+                                        onClick = { clearConfirm = if (clearConfirm == key) null else key },
+                                    )
+                                    AnimatedVisibility(visible = clearConfirm == key) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.End,
+                                        ) {
+                                            OutlinedButton(onClick = {
+                                                when (key) {
+                                                    "bookmarks" -> bibleUserData.clearBookmarks()
+                                                    "highlights" -> bibleUserData.clearHighlights()
+                                                    "notes" -> bibleUserData.clearNotes()
+                                                }
+                                                clearConfirm = null
+                                                dataVersion++
+                                            }) {
+                                                Text(AppStrings.confirm(language))
+                                            }
+                                        }
+                                    }
+                                }
+                                if (idx != clearItems.lastIndex) MissalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- YEARLY PDF ---
+            Column {
+                MissalSectionHeader(AppStrings.sectionYearlyPdf(language))
+                MissalCard {
+                    Column(Modifier.padding(16.dp)) {
+                        YearlyPdfExportSection(
+                            region = region,
+                            language = language,
+                            currentColor = currentColor,
+                            accent = accent,
+                            isBibleAvailable = isBibleAvailable,
                         )
                     }
                 }
             }
 
-            // --- KUHUSU --------------------------------------------------------------
+            // --- ABOUT ---
             Column {
-                OneUiSectionLabel("KUHUSU")
-                OneUiGroupCard {
-                    OneUiIconRow(
-                        icon = Icons.Filled.Info,
-                        iconBackground = GRAY,
+                MissalSectionHeader(AppStrings.sectionAbout(language))
+                MissalCard {
+                    MissalRow(
                         title = "LiturgX",
-                        subtitle = "Masomo ya Kila Siku kwa Kiswahili \u2014 kalenda ya kiliturujia, Biblia na watakatifu",
+                        subtitle = AppStrings.aboutSubtitle(language),
+                        subtitleMaxLines = 3,
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> MinimalSegmentedRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    accent: Color,
+    onSelect: (T) -> Unit,
+    tagPrefix: String? = null,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = accent.copy(alpha = 0.14f),
+                    activeContentColor = accent,
+                    activeBorderColor = accent.copy(alpha = 0.35f),
+                    inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+                label = { Text(label, maxLines = 1) },
+                modifier = if (tagPrefix != null) {
+                    Modifier.testTag("$tagPrefix${value.toString().lowercase()}")
+                } else Modifier,
+            )
         }
     }
 }
@@ -403,82 +522,65 @@ fun SettingsSheetContent(
 @Composable
 private fun ReminderSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, accent: Color) {
     val context = LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> onCheckedChange(granted) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onCheckedChange(granted)
+    }
 
-    androidx.compose.material3.Switch(
+    Switch(
         checked = checked,
         onCheckedChange = { wantsOn ->
             if (wantsOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val hasPermission = ContextCompat.checkSelfPermission(
+                val granted = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
-                if (hasPermission) onCheckedChange(true) else notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (granted) onCheckedChange(true) else launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 onCheckedChange(wantsOn)
             }
         },
-        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = accent),
+        colors = SwitchDefaults.colors(checkedTrackColor = accent),
     )
 }
 
 @Composable
-private fun TextScaleSlider(textScale: Float, onTextScaleChange: (Float) -> Unit, accent: Color) {
-    var sliderPosition by remember(textScale) { mutableStateOf(textScale) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("A", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
-            Text(
-                "${(sliderPosition * 100).toInt()}%",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text("A", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-        }
-        Slider(
-            value = sliderPosition,
-            valueRange = TextScale.MIN..TextScale.MAX,
-            onValueChange = { sliderPosition = it },
-            onValueChangeFinished = { onTextScaleChange(sliderPosition) },
-            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
-        )
-    }
-}
-
-@Composable
-private fun YearlyPdfExportButton(region: RegionSettings, accent: Color) {
+private fun YearlyPdfExportSection(
+    region: RegionSettings,
+    language: AppLanguage,
+    currentColor: LiturgicalColor,
+    accent: Color,
+    isBibleAvailable: Boolean,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var previewFile by remember { mutableStateOf<File?>(null) }
     var mode by remember { mutableStateOf(YearlyLectionaryPdfGenerator.PdfContentMode.REFERENCES_ONLY) }
     val year = remember { LocalDate.now().year }
-    val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
 
-    OneUiSegmentedRow(
-        options = listOf(
-            YearlyLectionaryPdfGenerator.PdfContentMode.REFERENCES_ONLY to "Marejeo Pekee",
-            YearlyLectionaryPdfGenerator.PdfContentMode.FULL_TEXT to "Masomo Kamili",
-        ),
-        selected = mode,
-        accent = accent,
-        onSelect = { mode = it },
-    )
-    Spacer(Modifier.height(8.dp))
+    if (isBibleAvailable) {
+        MinimalSegmentedRow(
+            options = listOf(
+                YearlyLectionaryPdfGenerator.PdfContentMode.REFERENCES_ONLY to AppStrings.pdfRefsOnly(language),
+                YearlyLectionaryPdfGenerator.PdfContentMode.FULL_TEXT to AppStrings.pdfFullText(language),
+            ),
+            selected = mode,
+            accent = accent,
+            onSelect = { mode = it },
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+
     Text(
-        if (mode == YearlyLectionaryPdfGenerator.PdfContentMode.REFERENCES_ONLY)
-            "Tarehe, jina, rangi na marejeo ya masomo -- ukurasa mfupi, rahisi kuchapisha."
-        else
-            "Masomo kamili ya kila siku, si marejeo tu -- faili kubwa zaidi na huchukua muda mrefu kidogo kutengenezwa.",
-        style = MaterialTheme.typography.labelMedium,
-        color = onBgDim,
+        text = AppStrings.yearlyPdfDesc(language, year),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
 
-    OutlinedButton(
+    Button(
         onClick = {
-            if (isGenerating) return@OutlinedButton
+            if (isGenerating) return@Button
             isGenerating = true
             errorMessage = null
             scope.launch {
@@ -487,68 +589,44 @@ private fun YearlyPdfExportButton(region: RegionSettings, accent: Color) {
                         YearlyLectionaryPdfGenerator.buildAndGenerate(context, year, region, mode)
                     }
                     isGenerating = false
-                    PdfShareUtils.share(context, file, "Shiriki Kalenda ya Masomo $year")
-                } catch (e: Exception) {
-                    // Never let a bad day's data or a share-sheet hiccup take the whole app
-                    // down -- log it (visible in Logcat under this tag if it happens again)
-                    // and surface a plain-language message instead of crashing.
-                    android.util.Log.e("YearlyPdfExport", "Failed to build/share yearly PDF", e)
+                    previewFile = file
+                } catch (_: Exception) {
                     isGenerating = false
-                    errorMessage = "Imeshindikana kutengeneza PDF. Jaribu tena."
+                    errorMessage = AppStrings.yearlyPdfError(language)
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = accent),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("export_yearly_pdf_button"),
     ) {
         if (isGenerating) {
-            CircularProgressIndicator(modifier = Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp, color = accent)
-            Spacer(Modifier.width(8.dp))
-            Text("Inatengeneza...")
-        } else {
-            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = accent, modifier = Modifier.height(18.dp).width(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (mode == YearlyLectionaryPdfGenerator.PdfContentMode.REFERENCES_ONLY)
-                    "Pakua Kalenda ya $year"
-                else
-                    "Pakua Masomo Kamili ya $year"
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
             )
+            Spacer(Modifier.width(8.dp))
+            Text(AppStrings.yearlyPdfGenerating(language))
+        } else {
+            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(AppStrings.yearlyPdfButton(language, year))
         }
     }
-    errorMessage?.let {
-        Spacer(Modifier.height(6.dp))
-        Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-    }
-}
 
-/** "Futa Alama/Iliyoangaziwa/Dokezo" row - tap the row to reveal a confirm button, rather than
- *  clearing on the first tap. */
-@Composable
-private fun ClearableDataRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onConfirmClear: () -> Unit,
-) {
-    Column {
-        OneUiIconRow(
-            icon = icon,
-            iconBackground = RED,
-            title = "Futa $title",
-            subtitle = subtitle,
-            onClick = onToggleExpanded,
+    errorMessage?.let {
+        Spacer(Modifier.height(8.dp))
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+
+    previewFile?.let { file ->
+        PdfPreviewDialog(
+            file = file,
+            color = currentColor,
+            onDismiss = { previewFile = null },
         )
-        AnimatedVisibility(visible = expanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                OutlinedButton(onClick = onConfirmClear) {
-                    Text("Thibitisha")
-                }
-            }
-        }
     }
 }

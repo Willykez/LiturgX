@@ -10,40 +10,61 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ImportContacts
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
+import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.data.bible.BibleBooks
 import com.willykez.liturgx.data.bible.BiblePassage
 import com.willykez.liturgx.data.bible.BibleRepository
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.seasonAccent
-import com.willykez.liturgx.ui.theme.seasonAccentSoft
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -52,19 +73,16 @@ enum class ReadingKind(val label: String, val icon: ImageVector) {
     WIMBO("Wimbo wa Katikati", Icons.Filled.MusicNote),
     SOMO_LA_PILI("Somo la Pili", Icons.Filled.ImportContacts),
     SHANGILIO("Shangilio", Icons.Filled.AutoAwesome),
-    INJILI("Injili", Icons.Filled.AutoStories)
+    INJILI("Injili", Icons.Filled.AutoStories),
 }
 
 private enum class ResolveState { IDLE, LOADING, RESOLVED, UNAVAILABLE }
 
 /**
- * A single reading citation, laid out like an entry in a printed missal. Tapping the card
- * reveals the actual Scripture text -- resolved live against the bundled Swahili Bible via
- * [BibleRepository] -- right below the citation, missal-style. A handful of citations can't be
- * resolved (Deuterocanonical First Readings like Baruku or Hekima aren't in this 66-book
- * database, and a few citations carry alternate-reading notes the parser can't split out); for
- * those the card quietly falls back to its original behaviour -- a clean reference you can copy
- * and look up elsewhere, with no expand affordance shown.
+ * Clean, minimal missal reading row designed to live inside a unified [MissalCard].
+ * When the optional Swahili Bible database is available, tapping expands the full verse text
+ * inline with TTS read-aloud and open-in-Bible actions. When unavailable, tapping copies the
+ * citation cleanly and the trailing icon opens a shareable missal card.
  */
 @Composable
 fun ReadingBlock(
@@ -74,31 +92,39 @@ fun ReadingBlock(
     dateText: String,
     seasonLabel: String,
     tts: TtsController,
+    isBibleAvailable: Boolean,
     label: String? = null,
-    onOpenInBible: ((bookId: Int, chapterNum: Int, verseNum: Int) -> Unit)? = null
+    onOpenInBible: ((bookId: Int, chapterNum: Int, verseNum: Int) -> Unit)? = null,
 ) {
+    val lang = LocalAppLanguage.current
     val accent = seasonAccent(color)
-    val onBg = MaterialTheme.colorScheme.onBackground
+    val onBg = MaterialTheme.colorScheme.onSurface
     val onBgDim = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     val repository = remember { BibleRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
 
-    var expanded by remember(citation) { mutableStateOf(false) }
+    var expanded by remember(citation, lang) { mutableStateOf(false) }
     var copied by remember(citation) { mutableStateOf(false) }
-    var resolveState by remember(citation) { mutableStateOf(ResolveState.IDLE) }
-    var passage by remember(citation) { mutableStateOf<BiblePassage?>(null) }
+    var resolveState by remember(citation, lang, isBibleAvailable) {
+        mutableStateOf(if (isBibleAvailable) ResolveState.IDLE else ResolveState.UNAVAILABLE)
+    }
+    var passage by remember(citation, lang) { mutableStateOf<BiblePassage?>(null) }
     var showShareCard by remember(citation) { mutableStateOf(false) }
-    // Set by the "open in Bible" button; resolving a passage is async, so this just records the
-    // intent and a LaunchedEffect below fires the actual jump once `passage` is ready -- covers
-    // both the already-resolved case (fires next frame) and the not-yet-resolved one (waits).
     var pendingOpenInBible by remember(citation) { mutableStateOf(false) }
 
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
+
     fun resolveIfNeeded() {
-        if (resolveState != ResolveState.IDLE) return
+        if (!isBibleAvailable || resolveState != ResolveState.IDLE) return
         resolveState = ResolveState.LOADING
         scope.launch {
-            val result = withContext(Dispatchers.IO) { repository.getPassage(citation) }
+            val result = withContext(Dispatchers.IO) { repository.getPassage(citation, language = lang) }
             passage = result
             resolveState = if (result != null) ResolveState.RESOLVED else ResolveState.UNAVAILABLE
         }
@@ -115,112 +141,112 @@ fun ReadingBlock(
         pendingOpenInBible = false
     }
 
-    val canExpand = resolveState != ResolveState.UNAVAILABLE
-    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    val cardShape = RoundedCornerShape(20.dp)
+    val isGospel = kind == ReadingKind.INJILI
+    val canExpand = isBibleAvailable && resolveState != ResolveState.UNAVAILABLE
+    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "readingChevron")
+    val responseLine = ReadingPresenter.massResponseFor(kind.name, lang)?.lineSequence()?.firstOrNull()
+    val displayLabel = label ?: ReadingPresenter.labelFor(kind.name, lang)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 4.dp,
-                shape = cardShape,
-                ambientColor = accent.copy(alpha = 0.18f),
-                spotColor = accent.copy(alpha = 0.22f),
-            )
-            .clip(cardShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(seasonAccentSoft(color), seasonAccentSoft(color).copy(alpha = 0.55f))
-                )
-            )
-            .border(1.dp, accent.copy(alpha = 0.30f), cardShape)
-            .clickable(enabled = canExpand) {
-                resolveIfNeeded()
-                expanded = !expanded
+            .clickable {
+                if (canExpand) {
+                    resolveIfNeeded()
+                    expanded = !expanded
+                } else {
+                    copyToClipboard(context, citation)
+                    copied = true
+                    Toast.makeText(context, AppStrings.copied(lang, citation), Toast.LENGTH_SHORT).show()
+                }
             }
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)
+            .testTag("reading_row_${kind.name.lowercase()}"),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(colors = listOf(accent, accent.copy(alpha = 0.75f)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(kind.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    (label ?: kind.label).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
+                    text = displayLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isGospel) accent else onBgDim,
                 )
-                Text(citation, style = MaterialTheme.typography.titleMedium, color = onBg)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = citation,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFont),
+                    color = onBg,
+                )
+                if (responseLine != null && !expanded) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = responseLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = onBgDim,
+                        fontStyle = FontStyle.Italic,
+                    )
+                }
             }
+
             if (resolveState == ResolveState.LOADING) {
                 CircularProgressIndicator(
                     modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(16.dp),
+                        .padding(horizontal = 12.dp)
+                        .size(18.dp),
                     strokeWidth = 2.dp,
-                    color = accent
-                )
-            } else if (canExpand) {
-                Icon(
-                    Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Funga andiko" else "Fungua andiko",
-                    tint = onBgDim,
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(18.dp)
-                        .rotate(chevronRotation)
+                    color = accent,
                 )
             }
-            IconButton(onClick = {
-                val resolvedPassage = passage
-                val toCopy = if (expanded && resolvedPassage != null) {
-                    "${resolvedPassage.citation}\n\n${resolvedPassage.renderedText()}"
-                } else {
-                    citation
-                }
-                copyToClipboard(context, toCopy)
-                copied = true
-            }, modifier = Modifier.size(28.dp)) {
+
+            IconButton(
+                onClick = {
+                    val resolvedPassage = passage
+                    val toCopy = if (expanded && resolvedPassage != null) {
+                        "${resolvedPassage.citation}\n\n${resolvedPassage.renderedText()}"
+                    } else {
+                        citation
+                    }
+                    copyToClipboard(context, toCopy)
+                    copied = true
+                },
+                modifier = Modifier.testTag("copy_reading_${kind.name.lowercase()}"),
+            ) {
                 Icon(
-                    if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                    contentDescription = "Nakili",
+                    imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                    contentDescription = AppStrings.copy(lang),
                     tint = if (copied) accent else onBgDim,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            IconButton(onClick = {
-                resolveIfNeeded()
-                showShareCard = true
-            }, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Filled.Image,
-                    contentDescription = "Shiriki kama picha",
-                    tint = onBgDim,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            if (onOpenInBible != null) {
-                Spacer(Modifier.width(4.dp))
-                IconButton(onClick = {
-                    pendingOpenInBible = true
-                    resolveIfNeeded()
-                }, modifier = Modifier.size(28.dp)) {
+
+            if (canExpand) {
+                IconButton(
+                    onClick = {
+                        resolveIfNeeded()
+                        expanded = !expanded
+                    },
+                ) {
                     Icon(
-                        Icons.Filled.OpenInNew,
-                        contentDescription = "Fungua katika Biblia",
+                        imageVector = Icons.Filled.ExpandMore,
+                        contentDescription = AppStrings.readScripture(lang, expanded),
                         tint = onBgDim,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronRotation),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = { showShareCard = true },
+                    modifier = Modifier.testTag("share_card_${kind.name.lowercase()}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Image,
+                        contentDescription = AppStrings.shareAsImage(lang),
+                        tint = onBgDim,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -229,20 +255,25 @@ fun ReadingBlock(
         AnimatedVisibility(
             visible = expanded && resolveState == ResolveState.RESOLVED,
             enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            exit = fadeOut() + shrinkVertically(),
         ) {
             val text = passage?.renderedText().orEmpty()
             val isReading = tts.currentlyReadingId == citation
-            Column {
-                Spacer(Modifier.height(10.dp))
-                HairlineDivider(accent.copy(alpha = 0.25f))
-                Spacer(Modifier.height(10.dp))
-                Text(text, style = MaterialTheme.typography.bodyLarge, color = onBg)
-                Spacer(Modifier.height(10.dp))
+            Column(modifier = Modifier.padding(end = 10.dp, top = 12.dp)) {
+                MissalDivider(startIndent = 0.dp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = onBg,
+                )
+                Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable {
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = {
                             if (isReading) {
                                 tts.stop()
                             } else {
@@ -250,55 +281,67 @@ fun ReadingBlock(
                                 if (!started) {
                                     Toast.makeText(
                                         context,
-                                        "Kusoma kwa sauti hakupatikani kwa sasa kwenye kifaa hiki",
-                                        Toast.LENGTH_SHORT
+                                        AppStrings.ttsUnavailable(lang),
+                                        Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             }
+                        },
+                    ) {
+                        Icon(
+                            if (isReading) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isReading) AppStrings.stop(lang) else AppStrings.listen(lang), color = accent)
+                    }
+                    TextButton(onClick = { showShareCard = true }) {
+                        Icon(
+                            Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = onBgDim,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(AppStrings.card(lang), color = onBgDim)
+                    }
+                    if (onOpenInBible != null) {
+                        TextButton(
+                            onClick = {
+                                pendingOpenInBible = true
+                                resolveIfNeeded()
+                            },
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = onBgDim,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(AppStrings.tabBible(lang), color = onBgDim)
                         }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (isReading) Icons.Filled.Stop else Icons.Filled.VolumeUp,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (isReading) "Simamisha" else "Sikiliza",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent
-                    )
+                    }
                 }
             }
         }
     }
 
     if (showShareCard) {
-        val response = ReadingPresenter.massResponseFor(kind.name)
+        val response = ReadingPresenter.massResponseFor(kind.name, lang)
         ShareCardDialog(
             dateText = dateText,
             seasonText = seasonLabel,
-            kindLabel = label ?: kind.label,
+            kindLabel = displayLabel,
             citation = citation,
             passage = passage?.renderedText() ?: citation,
             responseText = response,
             liturgicalColor = color,
-            onDismiss = { showShareCard = false }
+            onDismiss = { showShareCard = false },
         )
     }
-}
-
-@Composable
-private fun HairlineDivider(color: androidx.compose.ui.graphics.Color) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(color)
-    )
 }
 
 private fun copyToClipboard(context: Context, text: String) {

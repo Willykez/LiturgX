@@ -1,16 +1,26 @@
 package com.willykez.liturgx.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MenuBook
@@ -18,20 +28,32 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,353 +62,427 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.willykez.liturgx.data.ProgressStore
-import com.willykez.liturgx.data.bible.BibleBrowseRepository
+import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.AppStrings
+import com.willykez.liturgx.core.LocalAppLanguage
+import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.ui.bible.BibleScreen
 import com.willykez.liturgx.ui.calendar.CalendarScreen
 import com.willykez.liturgx.ui.components.SeasonBackdrop
+import com.willykez.liturgx.ui.guide.GuideScreen
 import com.willykez.liturgx.ui.home.HomeScreen
 import com.willykez.liturgx.ui.saints.SaintsScreen
-import com.willykez.liturgx.ui.saved.SavedScreen
 import com.willykez.liturgx.ui.settings.SettingsSheetContent
 import com.willykez.liturgx.ui.theme.LiturgXTheme
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.isDarkThemeActive
 import com.willykez.liturgx.ui.theme.seasonAccent
 import kotlinx.coroutines.launch
 
-/**
- * Settings ("Mipangilio") used to be its own bottom-nav tab/destination -- navigating to it
- * meant leaving whatever you were doing (e.g. mid-read on Leo/Kalenda) and losing your place.
- * It's now a [ModalBottomSheet] reachable from a small gear icon docked in a top bar present
- * on every screen, so a person can nudge a setting (font size, region toggle, reminders)
- * without ever navigating away -- the screen underneath stays exactly as it was, still visible
- * and scrolled to the same spot, once the sheet is dismissed.
- */
-private sealed class Dest(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    object Leo : Dest("leo", "Leo", Icons.Filled.WbSunny)
-    object Kalenda : Dest("kalenda", "Kalenda", Icons.Filled.CalendarMonth)
-    object Biblia : Dest("biblia", "Biblia", Icons.Filled.MenuBook)
-    object Watakatifu : Dest("watakatifu", "Watakatifu", Icons.Filled.Star)
-    object Hifadhi : Dest("hifadhi", "Hifadhi", Icons.Filled.Bookmarks)
-}
-
-private val destinations = listOf(Dest.Leo, Dest.Kalenda, Dest.Biblia, Dest.Watakatifu, Dest.Hifadhi)
-
-/** "🔥 1" in the top bar, matching BibliaApp's reading-streak badge -- reads [ProgressStore]
- *  fresh on every recomposition (same pattern as the other small SharedPreferences-backed
- *  stores elsewhere in the app), so it picks up today's streak as soon as [HomeScreen] records
- *  it. Hidden entirely at zero so a brand-new install doesn't lead with a "0" that reads as a
- *  broken feature rather than an un-started one. */
-@Composable
-private fun StreakBadge(today: java.time.LocalDate, accent: Color) {
-    val context = LocalContext.current
-    val progressStore = remember { ProgressStore(context) }
-    val streak = ProgressStore.currentStreak(progressStore.openedDates(), today)
-    if (streak <= 0) return
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(end = 4.dp)
-    ) {
-        Icon(Icons.Filled.LocalFireDepartment, contentDescription = "Siku $streak mfululizo", tint = accent, modifier = Modifier.padding(end = 2.dp))
-        Text(streak.toString(), style = MaterialTheme.typography.labelLarge, color = accent)
+private sealed class AppDest(
+    val route: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        Leo -> AppStrings.tabToday(lang)
+        Kalenda -> AppStrings.tabCalendar(lang)
+        Biblia -> AppStrings.tabBible(lang)
+        Watakatifu -> AppStrings.tabSaints(lang)
+        Mwongozo -> AppStrings.tabGuide(lang)
     }
+
+    fun titleFor(lang: AppLanguage): String = when (this) {
+        Leo -> "LiturgX"
+        else -> labelFor(lang)
+    }
+
+    data object Leo : AppDest("leo", Icons.Filled.WbSunny, Icons.Outlined.WbSunny)
+    data object Kalenda : AppDest("kalenda", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth)
+    data object Biblia : AppDest("biblia", Icons.Filled.AutoStories, Icons.Outlined.AutoStories)
+    data object Watakatifu : AppDest("watakatifu", Icons.Filled.Star, Icons.Outlined.StarOutline)
+    data object Mwongozo : AppDest("mwongozo", Icons.Filled.MenuBook, Icons.Outlined.MenuBook)
 }
+
+private val ALL_DESTINATIONS = listOf(
+    AppDest.Leo,
+    AppDest.Kalenda,
+    AppDest.Biblia,
+    AppDest.Watakatifu,
+    AppDest.Mwongozo,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiturgXApp() {
     val vm: LectionaryViewModel = viewModel()
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val lang = state.language
     val navController = rememberNavController()
-
-    // The app's overall theme accent follows whichever screen's day is currently in view —
-    // Home always shows "today", Calendar/Saints/Settings follow the browsed/selected date.
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-    val accentColor = if (currentRoute == Dest.Leo.route) vm.todayResult.resolved.color
-    else vm.selectedResult.resolved.color
+    val currentRoute = navBackStackEntry?.destination?.route ?: AppDest.Leo.route
 
-    // Every tab is one back-press away from Leo, and only Leo itself lets the press fall
-    // through to the system (which exits the app) -- so back never dumps someone straight out
-    // of the app from Kalenda/Biblia/Watakatifu/Hifadhi. Bible's own internal drill-down
-    // (Reader -> Chapters -> Books) is handled separately, inside BibleScreen -- by the time
-    // back reaches here from that tab, it's already at Books and this just steps up to Leo.
-    BackHandler(enabled = currentRoute != null && currentRoute != Dest.Leo.route) {
-        navController.navigate(Dest.Leo.route) {
+    val currentDest = ALL_DESTINATIONS.firstOrNull { it.route == currentRoute } ?: AppDest.Leo
+    val accentColor = if (currentRoute == AppDest.Leo.route) {
+        state.todayResult.resolved.color
+    } else {
+        state.selectedResult.resolved.color
+    }
+
+    val todayItems = remember(state.todayResult) { ReadingPresenter.present(state.todayResult.readings) }
+
+    fun navigateTo(route: String) {
+        navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
 
-    val darkTheme = isDarkThemeActive(vm.themeMode)
+    BackHandler(enabled = currentRoute != AppDest.Leo.route) {
+        navigateTo(AppDest.Leo.route)
+    }
 
-    // Status bar ICONS (clock/battery/signal) need to track this app's own theme choice, not
-    // necessarily the system's -- ThemeMode.LIGHT/DARK can be picked independently of the
-    // device's own dark mode, so the system default (which follows device dark mode) would be
-    // wrong exactly when the person has overridden the app's theme.
+    val darkTheme = isDarkThemeActive(state.themeMode)
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetScope = rememberCoroutineScope()
-
-    // The currently-visible screen pushes its own title/subtitle up here (see each screen's
-    // onHeaderTextChange param) rather than Navigation.kt trying to compute every screen's
-    // title itself -- Calendar's, in particular, depends on state (which month page is
-    // currently centered) that only exists inside CalendarScreen. Biblia's search action is
-    // handled separately: BibleScreen hands back a single stable trigger once, and the shared
-    // bar just decides whether to show the icon (currentRoute == Biblia) rather than tracking
-    // Biblia's own internal sub-route -- see the comment at that composable() call for why.
-    var topBarTitle by remember { mutableStateOf("") }
-    var topBarSubtitle by remember { mutableStateOf<String?>(null) }
     var bibleSearchTrigger by remember { mutableStateOf<() -> Unit>({}) }
 
-    LiturgXTheme(accent = accentColor, darkTheme = darkTheme, textScale = vm.textScale) {
-        val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    CompositionLocalProvider(LocalAppLanguage provides lang) {
+        LiturgXTheme(
+            accent = accentColor,
+            darkTheme = darkTheme,
+            textScale = state.textScale,
+        ) {
+            val accent = seasonAccent(accentColor)
+            val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-        // Painted ONCE here, full-bleed behind the status bar too (this Box is never inset by
-        // Scaffold's padding, unlike its content) -- previously each screen painted its own
-        // backdrop *inside* Scaffold's padded content area, leaving a visible seam where the
-        // status bar showed Scaffold's plain containerColor instead of the season wash.
-        // Whether this shows the liturgical-colour wash or a plain solid background is a
-        // Settings toggle (vm.useLiturgicalBackground) -- either way something opaque always
-        // fills this layer, since the Scaffold and its screen content above are transparent and
-        // rely on it. The top and bottom bars are transparent too (see their containerColor
-        // below) so this one backdrop shows through everywhere uniformly -- no separate "chrome
-        // colour" strip cutting the screen into visibly different-coloured zones.
-        Box(Modifier.fillMaxSize()) {
-            if (vm.useLiturgicalBackground) {
-                SeasonBackdrop(accentColor, modifier = Modifier.fillMaxSize())
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 600.dp
 
-            // A collapsing/expandable bar: title + subtitle show at full size at the top of the
-            // scroll, and shrink into a smaller bar that stays pinned on screen as you scroll
-            // down -- never fully hidden, unlike the previous "enter always" version that slid
-            // the whole bar away. The search icon only appears on the Biblia tab; the streak
-            // badge and settings gear are on every screen, same as before.
-            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                if (state.useLiturgicalBackground) {
+                    SeasonBackdrop(accentColor, modifier = Modifier.fillMaxSize())
+                } else {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                }
 
-            Scaffold(
-                containerColor = Color.Transparent,
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-                topBar = {
-                    LargeTopAppBar(
-                        title = {
-                            Column {
-                                Text(topBarTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                                topBarSubtitle?.let {
-                                    Text(it, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                }
-                            }
-                        },
-                        actions = {
-                            if (currentRoute == Dest.Biblia.route) {
-                                IconButton(onClick = bibleSearchTrigger) {
-                                    Icon(Icons.Filled.Search, contentDescription = "Tafuta andiko", tint = seasonAccent(accentColor))
-                                }
-                            }
-                            StreakBadge(today = vm.today, accent = seasonAccent(accentColor))
-                            IconButton(onClick = { showSettingsSheet = true }) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Mipangilio")
-                            }
-                        },
-                        colors = TopAppBarDefaults.largeTopAppBarColors(
-                            containerColor = Color.Transparent,
-                            scrolledContainerColor = Color.Transparent,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground,
-                            actionIconContentColor = seasonAccent(accentColor)
-                        ),
-                        scrollBehavior = scrollBehavior,
-                        windowInsets = TopAppBarDefaults.windowInsets
-                    )
-                },
-                bottomBar = {
-                    val navShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = navShape,
-                                ambientColor = Color.Black.copy(alpha = 0.12f),
-                                spotColor = Color.Black.copy(alpha = 0.16f),
-                            )
-                            .clip(navShape)
-                    ) {
-                        val accent = seasonAccent(accentColor)
-                        destinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(dest.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                label = { Text(dest.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = accent,
-                                    selectedTextColor = accent,
-                                    unselectedIconColor = onSurfaceVariant,
-                                    unselectedTextColor = onSurfaceVariant,
-                                    indicatorColor = accent.copy(alpha = 0.18f)
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                            modifier = Modifier.fillMaxHeight(),
+                        ) {
+                            Spacer(Modifier.size(16.dp))
+                            ALL_DESTINATIONS.forEach { dest ->
+                                val selected = currentRoute == dest.route
+                                val label = dest.labelFor(lang)
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateTo(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = label,
+                                        )
+                                    },
+                                    label = { Text(label, maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = accent,
+                                        selectedTextColor = accent,
+                                        unselectedIconColor = onSurfaceVariant,
+                                        unselectedTextColor = onSurfaceVariant,
+                                        indicatorColor = accent.copy(alpha = 0.14f),
+                                    ),
+                                    modifier = Modifier.testTag("nav_${dest.route}"),
                                 )
-                            )
+                            }
                         }
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
                     }
-                }
-            ) { padding ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = Dest.Leo.route,
-                        modifier = Modifier
-                            .padding(padding)
-                            .widthIn(max = 640.dp)
-                            .fillMaxSize()
-                    ) {
-                        composable(Dest.Leo.route) {
-                            HomeScreen(
-                                todayResult = vm.todayResult,
-                                region = vm.region,
-                                onOpenInBible = { bookId, chapterNum, verseNum ->
-                                    vm.requestBibleJump(bookId, chapterNum, verseNum)
-                                    navController.navigate(Dest.Biblia.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenSaint = { saintId ->
-                                    vm.requestSaintJump(saintId)
-                                    navController.navigate(Dest.Watakatifu.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onHeaderTextChange = { title, subtitle -> topBarTitle = title; topBarSubtitle = subtitle }
-                            )
-                        }
-                        composable(Dest.Kalenda.route) {
-                            CalendarScreen(
-                                selectedResult = vm.selectedResult,
-                                region = vm.region,
-                                onSelectDate = { vm.goToDate(it) },
-                                onJumpToToday = { vm.jumpToToday() },
-                                onOpenInBible = { bookId, chapterNum, verseNum ->
-                                    vm.requestBibleJump(bookId, chapterNum, verseNum)
-                                    navController.navigate(Dest.Biblia.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenSaint = { saintId ->
-                                    vm.requestSaintJump(saintId)
-                                    navController.navigate(Dest.Watakatifu.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onHeaderTextChange = { title, subtitle -> topBarTitle = title; topBarSubtitle = subtitle }
-                            )
-                        }
-                        composable(Dest.Watakatifu.route) {
-                            SaintsScreen(
-                                saints = vm.saintsList(),
-                                color = vm.selectedResult.resolved.color,
-                                pendingSaintId = vm.pendingSaintId,
-                                onSaintHandled = { vm.consumeSaintJump() },
-                                onHeaderTextChange = { title, subtitle -> topBarTitle = title; topBarSubtitle = subtitle }
-                            )
-                        }
-                        composable(Dest.Biblia.route) {
-                            BibleScreen(
-                                currentColor = vm.selectedResult.resolved.color,
-                                pendingJump = vm.pendingBibleJump,
-                                onJumpHandled = { vm.consumeBibleJump() },
-                                onHeaderTextChange = { title, subtitle -> topBarTitle = title; topBarSubtitle = subtitle },
-                                onSearchTriggerReady = { trigger -> bibleSearchTrigger = trigger }
-                            )
-                        }
-                        composable(Dest.Hifadhi.route) {
-                            val savedRepository = remember { BibleBrowseRepository(navController.context.applicationContext) }
-                            val savedBooks = remember { savedRepository.allBooks() }
-                            SavedScreen(
-                                books = savedBooks,
-                                color = vm.selectedResult.resolved.color,
-                                onSelectVerse = { bookId, chapterNum, verseNum ->
-                                    vm.requestBibleJump(bookId, chapterNum, verseNum)
-                                    navController.navigate(Dest.Biblia.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onHeaderTextChange = { title, subtitle -> topBarTitle = title; topBarSubtitle = subtitle }
-                            )
-                        }
-                    }
-                }
-            }
 
-            if (showSettingsSheet) {
-                ModalBottomSheet(
-                    onDismissRequest = { showSettingsSheet = false },
-                    sheetState = sheetState,
-                    containerColor = MaterialTheme.colorScheme.background
-                ) {
-                    SettingsSheetContent(
-                        region = vm.region,
-                        themeMode = vm.themeMode,
-                        currentColor = vm.selectedResult.resolved.color,
-                        reminderEnabled = vm.reminderEnabled,
-                        reminderHour = vm.reminderHour,
-                        reminderMinute = vm.reminderMinute,
-                        verseReminderEnabled = vm.verseReminderEnabled,
-                        verseReminderHour = vm.verseReminderHour,
-                        verseReminderMinute = vm.verseReminderMinute,
-                        textScale = vm.textScale,
-                        useLiturgicalBackground = vm.useLiturgicalBackground,
-                        onRegionChange = { vm.updateRegion(it) },
-                        onThemeModeChange = { vm.updateThemeMode(it) },
-                        onReminderEnabledChange = { vm.updateReminderEnabled(it) },
-                        onReminderTimeChange = { h, m -> vm.updateReminderTime(h, m) },
-                        onVerseReminderEnabledChange = { vm.updateVerseReminderEnabled(it) },
-                        onVerseReminderTimeChange = { h, m -> vm.updateVerseReminderTime(h, m) },
-                        onTextScaleChange = { vm.updateTextScale(it) },
-                        onUseLiturgicalBackgroundChange = { vm.updateUseLiturgicalBackground(it) },
-                        onClose = {
-                            sheetScope.launch {
-                                sheetState.hide()
-                            }.invokeOnCompletion { showSettingsSheet = false }
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        modifier = Modifier.weight(1f),
+                        topBar = {
+                            TopAppBar(
+                                title = {
+                                    Crossfade(targetState = currentDest to lang, animationSpec = tween(160), label = "topTitle") { (dest, l) ->
+                                        Text(
+                                            text = dest.titleFor(l),
+                                            style = if (dest == AppDest.Leo) {
+                                                MaterialTheme.typography.headlineSmall.copy(fontFamily = SerifFont)
+                                            } else {
+                                                MaterialTheme.typography.titleLarge
+                                            },
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                },
+                                actions = {
+                                    if (currentRoute == AppDest.Biblia.route) {
+                                        IconButton(
+                                            onClick = bibleSearchTrigger,
+                                            modifier = Modifier.testTag("top_bible_search"),
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Search,
+                                                contentDescription = AppStrings.searchScripture(lang),
+                                                tint = accent,
+                                            )
+                                        }
+                                    }
+                                    if (state.streak > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accent.copy(alpha = 0.12f),
+                                            modifier = Modifier.padding(end = 6.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.LocalFireDepartment,
+                                                    contentDescription = AppStrings.streakDescription(lang, state.streak),
+                                                    tint = accent,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    text = " ${state.streak}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = accent,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // Instant 1-tap SW / EN language switcher
+                                    Surface(
+                                        onClick = {
+                                            val next = if (lang == AppLanguage.SW) AppLanguage.EN else AppLanguage.SW
+                                            vm.updateLanguage(next)
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier
+                                            .padding(end = 2.dp)
+                                            .testTag("top_language_toggle"),
+                                    ) {
+                                        Text(
+                                            text = lang.shortLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showSettingsSheet = true },
+                                        modifier = Modifier.testTag("open_settings_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Settings,
+                                            contentDescription = AppStrings.settings(lang),
+                                            tint = onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent,
+                                    scrolledContainerColor = Color.Transparent,
+                                ),
+                                windowInsets = TopAppBarDefaults.windowInsets,
+                            )
+                        },
+                        bottomBar = {
+                            if (!useRail) {
+                                Column {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                                    NavigationBar(
+                                        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                        tonalElevation = 0.dp,
+                                        windowInsets = WindowInsets.navigationBars,
+                                    ) {
+                                        ALL_DESTINATIONS.forEach { dest ->
+                                            val selected = currentRoute == dest.route
+                                            val label = dest.labelFor(lang)
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { navigateTo(dest.route) },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                        contentDescription = label,
+                                                    )
+                                                },
+                                                label = { Text(label, maxLines = 1) },
+                                                alwaysShowLabel = true,
+                                                colors = NavigationBarItemDefaults.colors(
+                                                    selectedIconColor = accent,
+                                                    selectedTextColor = accent,
+                                                    unselectedIconColor = onSurfaceVariant,
+                                                    unselectedTextColor = onSurfaceVariant,
+                                                    indicatorColor = accent.copy(alpha = 0.14f),
+                                                ),
+                                                modifier = Modifier.testTag("nav_${dest.route}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    ) { padding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(padding),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = AppDest.Leo.route,
+                                modifier = Modifier
+                                    .widthIn(max = 680.dp)
+                                    .fillMaxSize(),
+                            ) {
+                                composable(AppDest.Leo.route) {
+                                    HomeScreen(
+                                        todayResult = state.todayResult,
+                                        todayPreface = state.todayPreface,
+                                        upcomingHolidays = state.upcomingHolidays,
+                                        upcomingSaints = state.upcomingSaints,
+                                        isCompleted = state.isTodayCompleted,
+                                        isBibleAvailable = state.isBibleAvailable,
+                                        onToggleCompleted = { vm.toggleTodayCompleted() },
+                                        onOpenDate = { date ->
+                                            vm.goToDate(date)
+                                            navigateTo(AppDest.Kalenda.route)
+                                        },
+                                        onOpenInBible = { bookId, chapterNum, verseNum ->
+                                            vm.requestBibleJump(bookId, chapterNum, verseNum)
+                                            navigateTo(AppDest.Biblia.route)
+                                        },
+                                        onOpenSaint = { saintId ->
+                                            vm.requestSaintJump(saintId)
+                                            navigateTo(AppDest.Watakatifu.route)
+                                        },
+                                    )
+                                }
+                                composable(AppDest.Kalenda.route) {
+                                    CalendarScreen(
+                                        selectedResult = state.selectedResult,
+                                        selectedPreface = state.selectedPreface,
+                                        today = state.today,
+                                        region = state.region,
+                                        repository = vm.repository,
+                                        isBibleAvailable = state.isBibleAvailable,
+                                        onSelectDate = { vm.goToDate(it) },
+                                        onJumpToToday = { vm.jumpToToday() },
+                                        onOpenInBible = { bookId, chapterNum, verseNum ->
+                                            vm.requestBibleJump(bookId, chapterNum, verseNum)
+                                            navigateTo(AppDest.Biblia.route)
+                                        },
+                                        onOpenSaint = { saintId ->
+                                            vm.requestSaintJump(saintId)
+                                            navigateTo(AppDest.Watakatifu.route)
+                                        },
+                                    )
+                                }
+                                composable(AppDest.Biblia.route) {
+                                    BibleScreen(
+                                        currentColor = state.selectedResult.resolved.color,
+                                        isBibleAvailable = state.isBibleAvailable,
+                                        todayReadings = todayItems,
+                                        pendingJump = state.pendingBibleJump,
+                                        onJumpHandled = { vm.consumeBibleJump() },
+                                        onBibleDatabaseChanged = { vm.refreshBibleAvailability() },
+                                        onSearchTriggerReady = { trigger -> bibleSearchTrigger = trigger },
+                                    )
+                                }
+                                composable(AppDest.Watakatifu.route) {
+                                    SaintsScreen(
+                                        saints = state.saints,
+                                        color = state.selectedResult.resolved.color,
+                                        pendingSaintId = state.pendingSaintId,
+                                        onSaintHandled = { vm.consumeSaintJump() },
+                                    )
+                                }
+                                composable(AppDest.Mwongozo.route) {
+                                    GuideScreen(
+                                        accentColor = accentColor,
+                                        colorMeanings = state.colorMeanings,
+                                        prefaces = state.prefaces,
+                                        precedenceRules = state.precedenceRules,
+                                        yearCycles = state.yearCycles,
+                                    )
+                                }
+                            }
                         }
-                    )
+                    }
+                }
+
+                if (showSettingsSheet) {
+                    ModalBottomSheet(
+                        onDismissRequest = { showSettingsSheet = false },
+                        sheetState = sheetState,
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ) {
+                        SettingsSheetContent(
+                            region = state.region,
+                            language = state.language,
+                            themeMode = state.themeMode,
+                            currentColor = accentColor,
+                            reminderEnabled = state.reminderEnabled,
+                            reminderHour = state.reminderHour,
+                            reminderMinute = state.reminderMinute,
+                            verseReminderEnabled = state.verseReminderEnabled,
+                            verseReminderHour = state.verseReminderHour,
+                            verseReminderMinute = state.verseReminderMinute,
+                            textScale = state.textScale,
+                            useLiturgicalBackground = state.useLiturgicalBackground,
+                            isBibleAvailable = state.isBibleAvailable,
+                            isBibleImported = state.isBibleImported,
+                            onLanguageChange = { vm.updateLanguage(it) },
+                            onBibleDatabaseChanged = { vm.refreshBibleAvailability() },
+                            onRegionChange = { vm.updateRegion(it) },
+                            onThemeModeChange = { vm.updateThemeMode(it) },
+                            onReminderEnabledChange = { vm.updateReminderEnabled(it) },
+                            onReminderTimeChange = { h, m -> vm.updateReminderTime(h, m) },
+                            onVerseReminderEnabledChange = { vm.updateVerseReminderEnabled(it) },
+                            onVerseReminderTimeChange = { h, m -> vm.updateVerseReminderTime(h, m) },
+                            onTextScaleChange = { vm.updateTextScale(it) },
+                            onUseLiturgicalBackgroundChange = { vm.updateUseLiturgicalBackground(it) },
+                            onClose = {
+                                sheetScope.launch { sheetState.hide() }
+                                    .invokeOnCompletion { showSettingsSheet = false }
+                            },
+                        )
+                    }
                 }
             }
         }

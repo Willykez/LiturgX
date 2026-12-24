@@ -87,7 +87,11 @@ data class BiblePassage(
  */
 class BibleRepository(private val context: Context) {
 
-    fun getPassage(citation: String, fallbackBook: String? = null): BiblePassage? {
+    fun getPassage(
+        citation: String,
+        fallbackBook: String? = null,
+        language: com.willykez.liturgx.core.AppLanguage = com.willykez.liturgx.core.AppLanguage.SW,
+    ): BiblePassage? {
         val parsed = CitationParser.parseWithFallback(citation, fallbackBook) ?: return null
         val bookId = BibleBooks.resolveId(parsed.book) ?: return null
 
@@ -104,7 +108,7 @@ class BibleRepository(private val context: Context) {
                     i == verseNumbers.lastIndex -> range.endPart
                     else -> VersePart.ALL
                 }
-                val rawText = queryVerseText(db, bookId, range.chapter, verseNum) ?: return@forEachIndexed
+                val rawText = queryVerseText(db, bookId, range.chapter, verseNum, language) ?: return@forEachIndexed
                 val isPoetic = rawText.contains('\n')
                 val displayText = splitVersePart(rawText, part)
 
@@ -123,37 +127,54 @@ class BibleRepository(private val context: Context) {
 
         if (verses.isEmpty()) return null
         return BiblePassage(
-            book = parsed.book,
+            book = BibleBooks.displayNameForId(bookId, language, parsed.book),
             citation = parsed.canonicalCitation(),
             verses = verses,
             hasGaps = parsed.hasSkips()
         )
     }
 
-    private fun queryVerseText(db: SQLiteDatabase, bookId: Int, chapter: Int, verse: Int): String? {
+    private fun queryVerseText(
+        db: SQLiteDatabase,
+        bookId: Int,
+        chapter: Int,
+        verse: Int,
+        language: com.willykez.liturgx.core.AppLanguage,
+    ): String? {
         db.rawQuery(
             "SELECT text FROM texts WHERE chapter_id = ? AND chapter_num = ? AND position = ? AND head = 0 LIMIT 1",
             arrayOf(bookId.toString(), chapter.toString(), verse.toString())
         ).use { cursor ->
             if (!cursor.moveToFirst()) return null
             val raw = cursor.getString(0) ?: return null
-            return cleanVerseText(raw)
+            return cleanVerseText(raw, language)
         }
     }
 
     companion object {
         /**
-         * Each row is stored as "<Swahili text> <br/><i>English reference text</i>" — but poetic
-         * verses (Psalms, poetic oracles) ALSO use a bare "<br>" (no slash) as an internal
-         * mid-verse line break, e.g. "Na waseme hivi..., <br>Wale aliowakomboa...". Only the
-         * slashed "<br/>" marks where the English portion starts; a bare "<br>" belongs to the
-         * Swahili text and must become a newline, not a cut point. (A previous version of this
-         * function cut at the first "<br" of either kind, which silently dropped the second half
-         * of every poetic verse — fixed here.)
+         * Each row in `bible_swahili.sqlite` carries `"<Swahili text> <br/><i><English text></i>"`.
+         * Bare `<br>` tags inside the Swahili portion represent poetic line breaks and are preserved.
+         * When [language] is English and an English tail exists after `<br/>`, return it cleanly;
+         * otherwise fall back gracefully to the Swahili portion.
          */
-        fun cleanVerseText(raw: String): String {
-            val swahiliPart = raw.substringBefore("<br/>")
-            val withLineBreaks = swahiliPart.replace(Regex("""<br\s*/?>"""), "\n")
+        fun cleanVerseText(
+            raw: String,
+            language: com.willykez.liturgx.core.AppLanguage = com.willykez.liturgx.core.AppLanguage.SW,
+        ): String {
+            val selectedPart = if (language == com.willykez.liturgx.core.AppLanguage.EN && raw.contains("<br/>")) {
+                val tail = raw.substringAfter("<br/>")
+                val cleanedTail = stripMarkup(tail)
+                if (cleanedTail.isNotBlank()) return cleanedTail
+                raw.substringBefore("<br/>")
+            } else {
+                raw.substringBefore("<br/>")
+            }
+            return stripMarkup(selectedPart)
+        }
+
+        private fun stripMarkup(part: String): String {
+            val withLineBreaks = part.replace(Regex("""<br\s*/?>"""), "\n")
             val noTags = withLineBreaks.replace(Regex("<[^>]*>"), "")
             return noTags
                 .replace("&amp;", "&")

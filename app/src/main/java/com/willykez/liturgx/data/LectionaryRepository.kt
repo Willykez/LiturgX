@@ -90,6 +90,37 @@ class LectionaryRepository(context: Context) {
 
     fun allSaints(): List<Saint> = dao.allSaints()
 
+    fun allPrefaces() = runCatching { dao.allPrefaces() }.getOrDefault(emptyList())
+
+    fun allPrecedenceRules() = runCatching { dao.allPrecedenceRules() }.getOrDefault(emptyList())
+
+    fun allColorMeanings() = runCatching { dao.allColorMeanings() }.getOrDefault(emptyList())
+
+    fun allYearCycles() = runCatching { dao.allYearCycles() }.getOrDefault(emptyList())
+
+    fun prefaceFor(resolved: ResolvedDay): com.willykez.liturgx.core.LiturgicalPreface? {
+        val prefaces = allPrefaces()
+        if (prefaces.isEmpty()) return null
+        val seasonKey = resolved.season.key.lowercase()
+        val periodKey = resolved.periodKey.lowercase()
+        val bySeason = prefaces.filter { it.kipindi.equals(seasonKey, ignoreCase = true) }
+        if (bySeason.isEmpty()) return null
+        return bySeason.firstOrNull { periodKey.contains(it.kipande.lowercase()) }
+            ?: bySeason.firstOrNull { it.kipande.equals("yote", ignoreCase = true) }
+            ?: bySeason.firstOrNull { p ->
+                val week = Regex("wiki_0?(\\d+)").find(periodKey)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (week != null) {
+                    val range = Regex("wiki_0?(\\d+)(?:-0?(\\d+))?").find(p.kipande)
+                    if (range != null) {
+                        val start = range.groupValues[1].toIntOrNull() ?: return@firstOrNull false
+                        val end = range.groupValues[2].toIntOrNull() ?: start
+                        week in start..end
+                    } else false
+                } else false
+            }
+            ?: bySeason.firstOrNull()
+    }
+
     /** Pentecost Vigil's default first reading + the three alternates, offered as a picker. */
     fun pentecostVigilAlternates(): List<Reading> =
         dao.readings("pasaka", "pentekoste", listOf("vigilia", "vigilia_chaguo_1", "vigilia_chaguo_2", "vigilia_chaguo_3"))
