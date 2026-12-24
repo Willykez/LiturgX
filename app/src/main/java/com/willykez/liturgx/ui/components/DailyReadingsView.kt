@@ -28,16 +28,20 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +57,7 @@ import com.willykez.liturgx.core.LiturgicalPreface
 import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.core.SwahiliDate
+import com.willykez.liturgx.data.DailyJournalStore
 import com.willykez.liturgx.data.DayResult
 import com.willykez.liturgx.data.bible.BibleRepository
 import com.willykez.liturgx.data.sharing.DailyReadingPdfGenerator
@@ -100,6 +105,10 @@ fun DailyReadingsView(
     var pdfFile by remember(dayResult) { mutableStateOf<java.io.File?>(null) }
     var showPdfPreview by remember(dayResult) { mutableStateOf(false) }
     var prefaceExpanded by remember(dayResult) { mutableStateOf(false) }
+    val journalStore = remember { DailyJournalStore(context.applicationContext) }
+    var journalVersion by remember(d) { mutableIntStateOf(0) }
+    val reflectionText = remember(d, journalVersion) { journalStore.getEntry(d).orEmpty() }
+    var showJournalDialog by remember(d) { mutableStateOf(false) }
 
     val items = remember(dayResult, lang) {
         ReadingPresenter.present(dayResult.readings).map {
@@ -394,9 +403,100 @@ fun DailyReadingsView(
             }
         }
 
+        // Daily Reflection Journal card linked to this liturgical date
+        item {
+            MissalCard(
+                onClick = { showJournalDialog = true },
+                modifier = Modifier.testTag("daily_reflection_card"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = AppStrings.reflectionEyebrow(lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                        )
+                        Text(
+                            text = if (reflectionText.isNotBlank()) AppStrings.reflectionEdit(lang) else AppStrings.reflectionWrite(lang),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (reflectionText.isNotBlank()) reflectionText else AppStrings.reflectionEmpty(lang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = if (reflectionText.isNotBlank()) FontStyle.Normal else FontStyle.Italic,
+                        color = if (reflectionText.isNotBlank()) onBg else onBgDim,
+                    )
+                }
+            }
+        }
+
         extraFooterContent?.let { content ->
             item { content() }
         }
+    }
+
+    if (showJournalDialog) {
+        var draft by remember(d, reflectionText) { mutableStateOf(reflectionText) }
+        AlertDialog(
+            onDismissRequest = { showJournalDialog = false },
+            title = {
+                Column {
+                    Text(AppStrings.reflectionEyebrow(lang), style = MaterialTheme.typography.titleMedium)
+                    Text(dateLine, style = MaterialTheme.typography.bodySmall, color = onBgDim)
+                }
+            },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text(AppStrings.reflectionHint(lang)) },
+                    minLines = 4,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth().testTag("daily_reflection_input"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        journalStore.saveEntry(d, draft)
+                        journalVersion++
+                        showJournalDialog = false
+                    },
+                    modifier = Modifier.testTag("daily_reflection_save"),
+                ) {
+                    Text(AppStrings.save(lang), color = accent)
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (reflectionText.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                journalStore.deleteEntry(d)
+                                journalVersion++
+                                showJournalDialog = false
+                            },
+                        ) {
+                            Text(AppStrings.reflectionDelete(lang), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    TextButton(onClick = { showJournalDialog = false }) {
+                        Text(AppStrings.cancel(lang))
+                    }
+                }
+            },
+        )
     }
 
     val cardReadings = dayCardReadings

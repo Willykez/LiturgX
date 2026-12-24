@@ -59,15 +59,21 @@ object SwahiliDate {
         (if (lang == AppLanguage.EN) shortEnglishWeekdays else shortSwahiliWeekdays).getValue(dayOfWeek)
 
     /** Full localized display date, e.g. "Jumamosi, 24 Desemba 2026" or "Saturday, 24 December 2026". */
-    fun displayDate(date: LocalDate, lang: AppLanguage = AppLanguage.SW): String =
-        "${weekdayName(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang)} ${date.year}"
+    fun displayDate(date: LocalDate, lang: AppLanguage = AppLanguage.SW): String = when (lang) {
+        AppLanguage.BOTH -> {
+            val sw = "${weekdayName(date.dayOfWeek, AppLanguage.SW)}, ${date.dayOfMonth} ${monthName(date.monthValue, AppLanguage.SW)} ${date.year}"
+            val en = "${shortWeekday(date.dayOfWeek, AppLanguage.EN)}, ${monthName(date.monthValue, AppLanguage.EN).take(3)} ${date.dayOfMonth}"
+            "$sw ($en)"
+        }
+        else -> "${weekdayName(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang)} ${date.year}"
+    }
 
     /** Compact localized date for upcoming rows, e.g. "Jumamosi, 24 Des" or "Sat, 24 Dec". */
     fun shortDisplayDate(date: LocalDate, lang: AppLanguage = AppLanguage.SW): String =
         if (lang == AppLanguage.EN) {
             "${shortWeekday(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang).take(3)}"
         } else {
-            "${weekdayName(date.dayOfWeek, lang)}, ${date.dayOfMonth} ${monthName(date.monthValue, lang).take(3)}"
+            "${weekdayName(date.dayOfWeek, AppLanguage.SW)}, ${date.dayOfMonth} ${monthName(date.monthValue, AppLanguage.SW).take(3)}"
         }
 
     /** Used by `kalenda_ya_watakatifu.tarehe` and `sikukuu_maalum` day fields, e.g. "Februari 5". */

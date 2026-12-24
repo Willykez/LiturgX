@@ -12,7 +12,11 @@ data class BibleCatalogBook(
     val testament: Testament,
     val isInSqlite66: Boolean = true,
 ) {
-    fun nameFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishName else swahiliName
+    fun nameFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.SW -> swahiliName
+        AppLanguage.EN -> englishName
+        AppLanguage.BOTH -> if (swahiliName == englishName) swahiliName else "$swahiliName / $englishName"
+    }
 }
 
 object BibleBooks {

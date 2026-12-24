@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.UploadFile
@@ -63,6 +64,7 @@ import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.EpiphanyMode
 import com.willykez.liturgx.core.LiturgicalColor
 import com.willykez.liturgx.core.RegionSettings
+import com.willykez.liturgx.data.UserDataBackupManager
 import com.willykez.liturgx.data.bible.BibleDatabaseHelper
 import com.willykez.liturgx.data.bible.BibleUserDataStore
 import com.willykez.liturgx.data.bible.ReadingPrefsStore
@@ -142,6 +144,35 @@ fun SettingsSheetContent(
                 onBibleDatabaseChanged()
             } else {
                 Toast.makeText(context, AppStrings.bibleImportFailed(language), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { UserDataBackupManager.exportToUri(context, uri) }
+            Toast.makeText(
+                context,
+                if (ok) AppStrings.backupExportSuccess(language) else AppStrings.backupExportFailed(language),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val backupRestoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val count = withContext(Dispatchers.IO) { UserDataBackupManager.restoreFromUri(context, uri) }
+            if (count >= 0) {
+                dataVersion++
+                Toast.makeText(context, AppStrings.backupRestoreSuccess(language, count), Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, AppStrings.backupRestoreFailed(language), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -470,6 +501,28 @@ fun SettingsSheetContent(
                             isBibleAvailable = isBibleAvailable,
                         )
                     }
+                }
+            }
+
+            // --- BACKUP & RESTORE ---
+            Column {
+                MissalSectionHeader(AppStrings.sectionBackup(language))
+                MissalCard {
+                    MissalRow(
+                        title = AppStrings.backupExportTitle(language),
+                        subtitle = AppStrings.backupExportSub(language),
+                        leading = { Icon(Icons.Filled.Download, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp)) },
+                        showChevron = true,
+                        onClick = { backupExportLauncher.launch("liturgx_backup_${LocalDate.now()}.json") },
+                    )
+                    MissalDivider()
+                    MissalRow(
+                        title = AppStrings.backupRestoreTitle(language),
+                        subtitle = AppStrings.backupRestoreSub(language),
+                        leading = { Icon(Icons.Filled.UploadFile, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp)) },
+                        showChevron = true,
+                        onClick = { backupRestoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                    )
                 }
             }
 

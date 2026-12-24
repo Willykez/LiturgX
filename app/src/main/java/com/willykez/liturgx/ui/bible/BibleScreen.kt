@@ -93,7 +93,7 @@ private sealed class BibleRoute {
     data object Search : BibleRoute()
 }
 
-private enum class BibleHubTab { BOOKS, SAVED }
+private enum class BibleHubTab { BOOKS, PLANS, SAVED }
 
 private enum class CanonFilter {
     ALL, OLD, DEUTEROCANON, NEW;
@@ -115,6 +115,7 @@ fun BibleScreen(
     pendingJump: BibleJumpTarget? = null,
     onJumpHandled: () -> Unit = {},
     onBibleDatabaseChanged: () -> Unit = {},
+    onImmersiveChange: (Boolean) -> Unit = {},
     onSearchTriggerReady: (() -> Unit) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -152,6 +153,14 @@ fun BibleScreen(
     }
 
     var route by remember { mutableStateOf<BibleRoute>(BibleRoute.Hub) }
+    var isReaderFullscreen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(route, isReaderFullscreen) {
+        if (route !is BibleRoute.Reader && isReaderFullscreen) {
+            isReaderFullscreen = false
+        }
+        onImmersiveChange(route is BibleRoute.Reader && isReaderFullscreen)
+    }
 
     LaunchedEffect(Unit) {
         onSearchTriggerReady { route = BibleRoute.Search }
@@ -180,6 +189,10 @@ fun BibleScreen(
     }
 
     BackHandler(enabled = route !is BibleRoute.Hub) {
+        if (route is BibleRoute.Reader && isReaderFullscreen) {
+            isReaderFullscreen = false
+            return@BackHandler
+        }
         route = when (val r = route) {
             is BibleRoute.Reader -> BibleRoute.Chapters(r.book)
             is BibleRoute.Chapters -> BibleRoute.Hub
@@ -199,10 +212,10 @@ fun BibleScreen(
                             .padding(horizontal = 20.dp, vertical = 6.dp),
                     ) {
                         BibleHubTab.entries.forEachIndexed { index, option ->
-                            val label = if (option == BibleHubTab.BOOKS) {
-                                AppStrings.bibleBooksTab(lang)
-                            } else {
-                                AppStrings.bibleSavedTab(lang)
+                            val label = when (option) {
+                                BibleHubTab.BOOKS -> AppStrings.bibleBooksTab(lang)
+                                BibleHubTab.PLANS -> AppStrings.biblePlansTab(lang)
+                                BibleHubTab.SAVED -> AppStrings.bibleSavedTab(lang)
                             }
                             SegmentedButton(
                                 selected = hubTab == option,
@@ -248,6 +261,13 @@ fun BibleScreen(
                                 }
                             },
                         )
+                        BibleHubTab.PLANS -> ReadingPlansScreen(
+                            books = books,
+                            color = currentColor,
+                            onOpenPlanDay = { book, chapterNum ->
+                                route = BibleRoute.Reader(book, chapterNum)
+                            },
+                        )
                         BibleHubTab.SAVED -> SavedScreen(
                             books = books,
                             color = currentColor,
@@ -291,9 +311,19 @@ fun BibleScreen(
                     scrollToVerse = target.scrollToVerse,
                     color = currentColor,
                     repository = repository,
+                    allBooks = books,
                     isBibleAvailable = isBibleAvailable,
+                    isFullscreen = isReaderFullscreen,
+                    onToggleFullscreen = { isReaderFullscreen = !isReaderFullscreen },
+                    onImmersiveChange = onImmersiveChange,
+                    onQuickJump = { jumpBook, jumpCh ->
+                        route = BibleRoute.Reader(jumpBook, jumpCh)
+                    },
                     onRequestImportDb = ::launchImport,
-                    onBack = { route = BibleRoute.Chapters(target.book) },
+                    onBack = {
+                        isReaderFullscreen = false
+                        route = BibleRoute.Chapters(target.book)
+                    },
                     onPrevChapter = {
                         if (target.chapterNum > 1) route = BibleRoute.Reader(target.book, target.chapterNum - 1)
                     },

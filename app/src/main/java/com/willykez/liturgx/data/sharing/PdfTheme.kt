@@ -92,7 +92,11 @@ internal object PdfTheme {
         val rightPaint = makePaint(sans(context), 7.8f, INK_MUTED).apply {
             textAlign = Paint.Align.RIGHT
         }
-        val pageLabel = if (language == com.willykez.liturgx.core.AppLanguage.EN) "Page $pageNumber" else "Ukurasa $pageNumber"
+        val pageLabel = when (language) {
+            com.willykez.liturgx.core.AppLanguage.EN -> "Page $pageNumber"
+            com.willykez.liturgx.core.AppLanguage.BOTH -> "Ukurasa / Page $pageNumber"
+            com.willykez.liturgx.core.AppLanguage.SW -> "Ukurasa $pageNumber"
+        }
         canvas.drawText(leftText, margin.toFloat(), textY, leftPaint)
         canvas.drawText(pageLabel, (PAGE_WIDTH - margin).toFloat(), textY, rightPaint)
     }

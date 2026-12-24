@@ -11,7 +11,11 @@ enum class Season(val key: String, val label: String, val englishLabel: String) 
     MUDA_WA_KAWAIDA("muda_wa_kawaida", "Muda wa Kawaida", "Ordinary Time"),
     SIKUKUU_MAALUM("sikukuu_maalum", "Sikukuu Maalum", "Special Feast");
 
-    fun labelFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishLabel else label
+    fun labelFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.SW -> label
+        AppLanguage.EN -> englishLabel
+        AppLanguage.BOTH -> if (label == englishLabel) label else "$label \u00b7 $englishLabel"
+    }
 
     companion object {
         fun fromKey(key: String) = entries.first { it.key == key }
@@ -26,8 +30,11 @@ enum class LiturgicalColor(val swahili: String, val english: String, val hex: Lo
     KIJANI("kijani", "green", 0xFF1F6F4A),       // green — Ordinary Time
     WARIDI("waridi", "rose", 0xFFD98CB3);        // rose — Gaudete/Laetare Sundays
 
-    fun labelFor(lang: AppLanguage): String =
-        (if (lang == AppLanguage.EN) english else swahili).replaceFirstChar { it.uppercase() }
+    fun labelFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.SW -> swahili.replaceFirstChar { it.uppercase() }
+        AppLanguage.EN -> english.replaceFirstChar { it.uppercase() }
+        AppLanguage.BOTH -> "${swahili.replaceFirstChar { it.uppercase() }} / ${english.replaceFirstChar { it.uppercase() }}"
+    }
 
     companion object {
         fun fromSwahili(s: String?): LiturgicalColor =

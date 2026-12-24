@@ -71,19 +71,22 @@ object ReadingPresenter {
      * sharing surface -- [com.willykez.liturgx.ui.components.ReadingBlock]'s image card, the
      * plain-text day share, the full-day image card, and the PDF export -- needs the same text.
      */
-    fun labelFor(kindKey: String, lang: AppLanguage): String = when (kindKey) {
-        "SOMO_LA_KWANZA" -> pickText(lang, "Somo la Kwanza", "First Reading")
-        "WIMBO" -> pickText(lang, "Wimbo wa Katikati", "Responsorial Psalm")
-        "SOMO_LA_PILI" -> pickText(lang, "Somo la Pili", "Second Reading")
-        "SHANGILIO" -> pickText(lang, "Shangilio", "Gospel Acclamation")
-        "INJILI" -> pickText(lang, "Injili", "Gospel")
-        else -> kindKey
+    fun labelFor(kindKey: String, lang: AppLanguage): String = when (lang) {
+        AppLanguage.BOTH -> "${labelFor(kindKey, AppLanguage.SW)} \u00b7 ${labelFor(kindKey, AppLanguage.EN)}"
+        else -> when (kindKey) {
+            "SOMO_LA_KWANZA" -> pickText(lang, "Somo la Kwanza", "First Reading")
+            "WIMBO" -> pickText(lang, "Wimbo wa Katikati", "Responsorial Psalm")
+            "SOMO_LA_PILI" -> pickText(lang, "Somo la Pili", "Second Reading")
+            "SHANGILIO" -> pickText(lang, "Shangilio", "Gospel Acclamation")
+            "INJILI" -> pickText(lang, "Injili", "Gospel")
+            else -> kindKey
+        }
     }
 
-    /** Translates a presenter-generated Swahili label into English when English UI is active. */
+    /** Translates a presenter-generated Swahili label into English or dual SW+EN. */
     fun localizeLabel(swahiliLabel: String, kindKey: String, lang: AppLanguage): String {
         if (lang == AppLanguage.SW) return swahiliLabel
-        return when {
+        val en = when {
             swahiliLabel == "Somo la Kwanza" -> "First Reading"
             swahiliLabel == "Somo la Pili" -> "Second Reading"
             swahiliLabel == "Somo la Pili (Hiari)" -> "Second Reading (Optional)"
@@ -99,17 +102,22 @@ object ReadingPresenter {
             swahiliLabel.startsWith("Zaburi baada ya Somo la ") ->
                 "Psalm after Reading ${swahiliLabel.substringAfterLast(' ')}"
             swahiliLabel.startsWith("Somo la ") -> "Reading ${swahiliLabel.removePrefix("Somo la ")}"
-            else -> labelFor(kindKey, lang)
+            else -> labelFor(kindKey, AppLanguage.EN)
         }
+        return if (lang == AppLanguage.BOTH) "$swahiliLabel \u00b7 $en" else en
     }
 
     fun massResponseFor(kindKey: String, lang: AppLanguage = AppLanguage.SW): String? = when (kindKey) {
-        "SOMO_LA_KWANZA", "SOMO_LA_PILI" ->
-            if (lang == AppLanguage.EN) "The Word of the Lord.\nR: Thanks be to God."
-            else "Neno la Bwana.\nS: Tumshukuru Mungu."
-        "INJILI" ->
-            if (lang == AppLanguage.EN) "The Gospel of the Lord.\nR: Praise to you, Lord Jesus Christ."
-            else "Injili ya Bwana Yesu Kristo.\nS: Sifa kwako Ee Kristo."
+        "SOMO_LA_KWANZA", "SOMO_LA_PILI" -> when (lang) {
+            AppLanguage.EN -> "The Word of the Lord.\nR: Thanks be to God."
+            AppLanguage.BOTH -> "Neno la Bwana. / The Word of the Lord.\nS: Tumshukuru Mungu. / R: Thanks be to God."
+            AppLanguage.SW -> "Neno la Bwana.\nS: Tumshukuru Mungu."
+        }
+        "INJILI" -> when (lang) {
+            AppLanguage.EN -> "The Gospel of the Lord.\nR: Praise to you, Lord Jesus Christ."
+            AppLanguage.BOTH -> "Injili ya Bwana Yesu Kristo. / The Gospel of the Lord.\nS: Sifa kwako Ee Kristo. / R: Praise to you, Lord Jesus Christ."
+            AppLanguage.SW -> "Injili ya Bwana Yesu Kristo.\nS: Sifa kwako Ee Kristo."
+        }
         else -> null
     }
 }

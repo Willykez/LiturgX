@@ -61,11 +61,19 @@ class ReadingPrefsStore(context: Context) {
         prefs.edit().remove(KEY_LAST_BOOK_ID).remove(KEY_LAST_CHAPTER).apply()
     }
 
+    fun loadScriptureLang(): com.willykez.liturgx.core.AppLanguage? =
+        prefs.getString(KEY_SCRIPTURE_LANG, null)?.let { com.willykez.liturgx.core.AppLanguage.fromCode(it) }
+
+    fun saveScriptureLang(lang: com.willykez.liturgx.core.AppLanguage) {
+        prefs.edit().putString(KEY_SCRIPTURE_LANG, lang.code).apply()
+    }
+
     companion object {
         private const val KEY_FONT_STYLE = "font_style"
         private const val KEY_VERSE_NUMBERS = "verse_numbers_visible"
         private const val KEY_PARAGRAPH_MODE = "paragraph_mode"
         private const val KEY_LAST_BOOK_ID = "last_book_id"
         private const val KEY_LAST_CHAPTER = "last_chapter"
+        private const val KEY_SCRIPTURE_LANG = "scripture_lang"
     }
 }

@@ -162,6 +162,11 @@ class BibleRepository(private val context: Context) {
             raw: String,
             language: com.willykez.liturgx.core.AppLanguage = com.willykez.liturgx.core.AppLanguage.SW,
         ): String {
+            if (language == com.willykez.liturgx.core.AppLanguage.BOTH && raw.contains("<br/>")) {
+                val sw = stripMarkup(raw.substringBefore("<br/>"))
+                val en = stripMarkup(raw.substringAfter("<br/>"))
+                return if (en.isNotBlank() && en != sw) "$sw\n$en" else sw
+            }
             val selectedPart = if (language == com.willykez.liturgx.core.AppLanguage.EN && raw.contains("<br/>")) {
                 val tail = raw.substringAfter("<br/>")
                 val cleanedTail = stripMarkup(tail)

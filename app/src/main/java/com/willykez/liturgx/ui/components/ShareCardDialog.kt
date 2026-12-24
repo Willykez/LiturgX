@@ -59,6 +59,7 @@ fun ShareCardDialog(
     val graphicsLayer = rememberGraphicsLayer()
     val accent = seasonAccent(liturgicalColor)
     var cardTheme by remember { mutableStateOf(CardTheme.PAPER) }
+    var cardFormat by remember { mutableStateOf(CardFormat.EDITORIAL) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -112,7 +113,31 @@ fun ShareCardDialog(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
+
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp),
+            ) {
+                CardFormat.entries.forEachIndexed { index, fmt ->
+                    SegmentedButton(
+                        selected = cardFormat == fmt,
+                        onClick = { cardFormat = fmt },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = CardFormat.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = accent.copy(alpha = 0.14f),
+                            activeContentColor = accent,
+                            activeBorderColor = accent.copy(alpha = 0.35f),
+                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        label = { Text(fmt.labelFor(lang), maxLines = 1) },
+                        modifier = Modifier.testTag("card_format_${fmt.name.lowercase()}"),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             Box(
                 modifier = Modifier
@@ -139,16 +164,17 @@ fun ShareCardDialog(
                         responseText = responseText,
                         liturgicalColor = liturgicalColor,
                         cardTheme = cardTheme,
+                        cardFormat = cardFormat,
                         language = lang,
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             ImageSaveShareButtons(
                 accent = accent,
-                fileName = sanitizeFileName("LiturgX_${kindLabel}_$citation") + ".png",
+                fileName = sanitizeFileName("LiturgX_${cardFormat.name}_${kindLabel}_$citation") + ".png",
                 getBitmap = { graphicsLayer.toImageBitmap().asAndroidBitmap() },
                 modifier = Modifier.widthIn(max = 460.dp),
             )

@@ -14,13 +14,25 @@ data class BibleBookInfo(
     val testament: Testament,
     val isInSqlite: Boolean = true,
 ) {
-    fun nameFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishName else swahiliName
+    fun nameFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.SW -> swahiliName
+        AppLanguage.EN -> englishName
+        AppLanguage.BOTH -> if (swahiliName == englishName) swahiliName else "$swahiliName / $englishName"
+    }
 }
 
 data class ChapterLine(
     val position: Int,
     val isHeading: Boolean,
     val text: String,
+)
+
+/** Holds both Swahili and English text for one verse/heading in parallel SW+EN reader mode. */
+data class ParallelChapterLine(
+    val position: Int,
+    val isHeading: Boolean,
+    val swText: String,
+    val enText: String?,
 )
 
 data class SearchResult(
@@ -63,7 +75,11 @@ class BibleBrowseRepository(private val context: Context) {
             val chapters = fromDb?.second ?: cat.chapterCount
             BibleBookInfo(
                 id = cat.id,
-                name = if (lang == AppLanguage.EN) cat.englishName else swName,
+                name = when (lang) {
+                    AppLanguage.SW -> swName
+                    AppLanguage.EN -> cat.englishName
+                    AppLanguage.BOTH -> if (swName == cat.englishName) swName else "$swName / ${cat.englishName}"
+                },
                 swahiliName = swName,
                 englishName = cat.englishName,
                 chapterCount = chapters,
@@ -92,6 +108,35 @@ class BibleBrowseRepository(private val context: Context) {
                     position = cursor.getInt(0),
                     isHeading = isHeading,
                     text = BibleRepository.cleanVerseText(raw, lineLang),
+                )
+            }
+            return lines
+        }
+    }
+
+    /** Returns paired Swahili and English text for each row in a chapter for parallel reading. */
+    fun chapterParallel(
+        bookId: Int,
+        chapterNum: Int,
+    ): List<ParallelChapterLine> {
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return emptyList()
+        db.rawQuery(
+            "SELECT position, head, text FROM texts WHERE chapter_id = ? AND chapter_num = ? ORDER BY rank",
+            arrayOf(bookId.toString(), chapterNum.toString()),
+        ).use { cursor ->
+            val lines = mutableListOf<ParallelChapterLine>()
+            while (cursor.moveToNext()) {
+                val raw = cursor.getString(2) ?: continue
+                val isHeading = cursor.getInt(1) == 1
+                val sw = BibleRepository.cleanVerseText(raw, AppLanguage.SW)
+                val en = if (!isHeading && raw.contains("<br/>")) {
+                    BibleRepository.cleanVerseText(raw, AppLanguage.EN).takeIf { it.isNotBlank() && it != sw }
+                } else null
+                lines += ParallelChapterLine(
+                    position = cursor.getInt(0),
+                    isHeading = isHeading,
+                    swText = sw,
+                    enText = en,
                 )
             }
             return lines

@@ -25,6 +25,19 @@ enum class CardTheme(val label: String) {
     }
 }
 
+/** Selectable aspect ratio format for exported share cards. */
+enum class CardFormat(val aspectRatio: Float?) {
+    EDITORIAL(null),   // Flexible print-style editorial card
+    SQUARE(1f),        // 1:1 social post
+    STORY(9f / 16f);   // 9:16 WhatsApp Status / Instagram Story
+
+    fun labelFor(lang: AppLanguage): String = when (this) {
+        EDITORIAL -> AppStrings.cardFormatPrint(lang)
+        SQUARE -> AppStrings.cardFormatSquare(lang)
+        STORY -> AppStrings.cardFormatStory(lang)
+    }
+}
+
 internal data class CardPalette(
     val background: Color,
     val surface: Color,

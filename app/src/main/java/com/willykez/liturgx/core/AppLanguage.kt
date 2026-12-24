@@ -5,31 +5,51 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /** Supported UI & Scripture languages across LiturgX. */
 enum class AppLanguage(val code: String, val label: String, val shortLabel: String) {
     SW("sw", "Kiswahili", "SW"),
-    EN("en", "English", "EN");
+    EN("en", "English", "EN"),
+    BOTH("both", "SW + EN", "SW/EN");
 
     val isEnglish: Boolean get() = this == EN
+    val isBilingual: Boolean get() = this == BOTH
+
+    fun next(): AppLanguage = when (this) {
+        SW -> EN
+        EN -> BOTH
+        BOTH -> SW
+    }
 
     companion object {
-        fun fromCode(code: String?): AppLanguage =
-            if (code.equals("en", ignoreCase = true)) EN else SW
+        fun fromCode(code: String?): AppLanguage = when (code?.lowercase()) {
+            "en" -> EN
+            "both", "sw_en", "bilingual" -> BOTH
+            else -> SW
+        }
     }
 }
 
 /** Active language propagated via CompositionLocal so switching updates every screen instantly. */
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.SW }
 
-/** Helper selecting Swahili or English copy cleanly without external string-lookup overhead. */
-fun pickText(lang: AppLanguage, sw: String, en: String): String =
-    if (lang == AppLanguage.EN) en else sw
+/** Helper selecting Swahili, English, or dual bilingual copy cleanly. */
+fun pickText(lang: AppLanguage, sw: String, en: String): String = when (lang) {
+    AppLanguage.SW -> sw
+    AppLanguage.EN -> en
+    AppLanguage.BOTH -> if (sw == en) sw else "$sw \u00b7 $en"
+}
+
+/** Compact helper for tight single-line controls (bottom nav, narrow chips, short buttons). */
+fun pickCompact(lang: AppLanguage, sw: String, en: String): String = when (lang) {
+    AppLanguage.EN -> en
+    else -> sw
+}
 
 /** Centralized UI copy dictionary for Swahili and English. */
 object AppStrings {
-    // Navigation
-    fun tabToday(l: AppLanguage) = pickText(l, "Leo", "Today")
-    fun tabCalendar(l: AppLanguage) = pickText(l, "Kalenda", "Calendar")
-    fun tabBible(l: AppLanguage) = pickText(l, "Biblia", "Bible")
-    fun tabSaints(l: AppLanguage) = pickText(l, "Watakatifu", "Saints")
-    fun tabGuide(l: AppLanguage) = pickText(l, "Mwongozo", "Guide")
+    // Navigation (keep concise for bottom bar)
+    fun tabToday(l: AppLanguage) = pickCompact(l, "Leo", "Today")
+    fun tabCalendar(l: AppLanguage) = pickCompact(l, "Kalenda", "Calendar")
+    fun tabBible(l: AppLanguage) = pickCompact(l, "Biblia", "Bible")
+    fun tabSaints(l: AppLanguage) = pickCompact(l, "Watakatifu", "Saints")
+    fun tabGuide(l: AppLanguage) = pickCompact(l, "Mwongozo", "Guide")
 
     // Common actions
     fun close(l: AppLanguage) = pickText(l, "Funga", "Close")
@@ -93,11 +113,14 @@ object AppStrings {
     )
     fun shareCardTitle(l: AppLanguage) = pickText(l, "Kadi ya Somo", "Reading Card")
     fun dailyCardTitle(l: AppLanguage) = pickText(l, "Kadi ya Siku", "Daily Card")
-    fun cardPaper(l: AppLanguage) = pickText(l, "Karatasi", "Paper")
-    fun cardNight(l: AppLanguage) = pickText(l, "Usiku", "Night")
+    fun cardPaper(l: AppLanguage) = pickCompact(l, "Karatasi", "Paper")
+    fun cardNight(l: AppLanguage) = pickCompact(l, "Usiku", "Night")
+    fun cardFormatPrint(l: AppLanguage) = pickCompact(l, "Karatasi", "Print")
+    fun cardFormatSquare(l: AppLanguage) = pickCompact(l, "Mraba", "Square")
+    fun cardFormatStory(l: AppLanguage) = pickCompact(l, "Stori", "Story")
     fun dailyReadingsHeading(l: AppLanguage) = pickText(l, "MASOMO YA LEO", "TODAY'S READINGS")
     fun dailyReadingsFooter(l: AppLanguage) = pickText(l, "Masomo ya Kila Siku", "Daily Mass Readings")
-    fun motto(l: AppLanguage) = pickText(l, "NENO \u00b7 IMANI \u00b7 MAISHA", "WORD \u00b7 FAITH \u00b7 LIFE")
+    fun motto(l: AppLanguage) = pickCompact(l, "NENO \u00b7 IMANI \u00b7 MAISHA", "WORD \u00b7 FAITH \u00b7 LIFE")
     fun sentFrom(l: AppLanguage) = pickText(l, "Imetumwa kutoka LiturgX", "Shared from LiturgX")
     fun savedToPictures(l: AppLanguage) =
         pickText(l, "Imehifadhiwa kwenye Pictures/LiturgX", "Saved to Pictures/LiturgX")
@@ -167,9 +190,10 @@ object AppStrings {
     )
 
     // Bible Hub & Reader
-    fun bibleBooksTab(l: AppLanguage) = pickText(l, "Vitabu", "Books")
-    fun bibleSavedTab(l: AppLanguage) = pickText(l, "Yaliyohifadhiwa", "Saved")
-    fun bibleFilterAll(l: AppLanguage) = pickText(l, "Zote (73)", "All (73)")
+    fun bibleBooksTab(l: AppLanguage) = pickCompact(l, "Vitabu", "Books")
+    fun biblePlansTab(l: AppLanguage) = pickCompact(l, "Mipango", "Plans")
+    fun bibleSavedTab(l: AppLanguage) = pickCompact(l, "Hifadhi", "Saved")
+    fun bibleFilterAll(l: AppLanguage) = pickCompact(l, "Zote (73)", "All (73)")
     fun bibleOldTestament(l: AppLanguage) = pickText(l, "Agano la Kale", "Old Testament")
     fun bibleDeuterocanon(l: AppLanguage) = pickText(l, "Deuterokanoni", "Deuterocanon")
     fun bibleNewTestament(l: AppLanguage) = pickText(l, "Agano Jipya", "New Testament")
@@ -335,4 +359,73 @@ object AppStrings {
         "Masomo ya Kila Siku kwa Kiswahili na Kiingereza \u2014 kalenda ya kiliturujia, Biblia, watakatifu na mwongozo wa liturujia.",
         "Daily Catholic Mass readings in Swahili & English \u2014 liturgical calendar, Bible hub, saints, and liturgical guide.",
     )
+
+    // Parallel Reader, Focus Mode & Quick Picker
+    fun enterFullscreen(l: AppLanguage) = pickText(l, "Soma bila usumbufu", "Distraction-free reader")
+    fun exitFullscreen(l: AppLanguage) = pickText(l, "Onyesha menyu", "Show reader controls")
+    fun quickJumpTitle(l: AppLanguage) = pickText(l, "Chagua Kitabu na Sura", "Quick Book & Chapter")
+    fun parallelViewHint(l: AppLanguage) = pickText(l, "Kiswahili na Kiingereza sambamba", "Swahili & English parallel")
+    fun readerTextPrefs(l: AppLanguage) = pickText(l, "Mipangilio ya maandishi", "Reading display")
+
+    // Daily Reflection Journal
+    fun reflectionEyebrow(l: AppLanguage) = pickText(l, "TAFAKARI YA SIKU", "DAILY REFLECTION")
+    fun reflectionEmpty(l: AppLanguage) = pickText(
+        l,
+        "Andika tafakari, sala, au neno lililokugusa leo.",
+        "Write a reflection, prayer, or verse that stayed with you today.",
+    )
+    fun reflectionHint(l: AppLanguage) = pickText(
+        l,
+        "Andika tafakari yako kwa tarehe hii...",
+        "Write your reflection for this date...",
+    )
+    fun reflectionEdit(l: AppLanguage) = pickCompact(l, "Hariri", "Edit")
+    fun reflectionWrite(l: AppLanguage) = pickCompact(l, "Andika", "Write")
+    fun reflectionDelete(l: AppLanguage) = pickCompact(l, "Futa", "Delete")
+    fun bibleSavedJournal(l: AppLanguage) = pickCompact(l, "Tafakari", "Journal")
+    fun bibleEmptyJournal(l: AppLanguage) = pickText(
+        l,
+        "Bado hujaandika tafakari yoyote ya siku.",
+        "You haven't written any daily reflections yet.",
+    )
+
+    // Reading Plans
+    fun plansHeader(l: AppLanguage) = pickText(l, "Mipango ya Kusoma Biblia", "Bible Reading Plans")
+    fun plansSubtitle(l: AppLanguage) = pickText(
+        l,
+        "Fuata ratiba fupi za Injili, Zaburi, na misimu ya liturujia.",
+        "Follow guided tracks through the Gospels, Psalms, and liturgical seasons.",
+    )
+    fun planDayLabel(l: AppLanguage, day: Int) = pickCompact(l, "Siku $day", "Day $day")
+    fun planProgress(l: AppLanguage, done: Int, total: Int) =
+        pickCompact(l, "$done / $total zimeisha", "$done / $total done")
+    fun planReset(l: AppLanguage) = pickCompact(l, "Anza upya", "Reset")
+    fun planOpenChapter(l: AppLanguage) = pickCompact(l, "Soma", "Read")
+    fun planCompleted(l: AppLanguage) = pickText(l, "Umekamilisha mpango huu!", "Plan completed!")
+
+    // Backup & Restore
+    fun sectionBackup(l: AppLanguage) = pickText(l, "Nakala ya Hifadhi", "Backup & Restore")
+    fun backupExportTitle(l: AppLanguage) = pickText(l, "Hifadhi Nakala (.json)", "Export Backup (.json)")
+    fun backupExportSub(l: AppLanguage) = pickText(
+        l,
+        "Alama, mwangaza, dokezo, tafakari na mipango",
+        "Bookmarks, highlights, notes, reflections & plans",
+    )
+    fun backupRestoreTitle(l: AppLanguage) = pickText(l, "Rejesha Nakala (.json)", "Restore Backup (.json)")
+    fun backupRestoreSub(l: AppLanguage) = pickText(
+        l,
+        "Unganisha data kutoka faili la nakala",
+        "Merge saved data from a backup file",
+    )
+    fun backupExportSuccess(l: AppLanguage) =
+        pickText(l, "Nakala imehifadhiwa kikamilifu!", "Backup exported successfully!")
+    fun backupExportFailed(l: AppLanguage) =
+        pickText(l, "Imeshindikana kuhifadhi nakala.", "Could not export backup.")
+    fun backupRestoreSuccess(l: AppLanguage, count: Int) = pickText(
+        l,
+        "Vipengele $count vimerejeshwa!",
+        "Restored $count items!",
+    )
+    fun backupRestoreFailed(l: AppLanguage) =
+        pickText(l, "Faili hili si nakala sahihi ya LiturgX.", "Invalid LiturgX backup file.")
 }

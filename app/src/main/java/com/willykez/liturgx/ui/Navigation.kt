@@ -170,6 +170,7 @@ fun LiturgXApp() {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetScope = rememberCoroutineScope()
     var bibleSearchTrigger by remember { mutableStateOf<() -> Unit>({}) }
+    var isBibleImmersive by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalAppLanguage provides lang) {
         LiturgXTheme(
@@ -181,7 +182,8 @@ fun LiturgXApp() {
             val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val useRail = maxWidth >= 600.dp
+                val hideChrome = currentRoute == AppDest.Biblia.route && isBibleImmersive
+                val useRail = maxWidth >= 600.dp && !hideChrome
 
                 if (state.useLiturgicalBackground) {
                     SeasonBackdrop(accentColor, modifier = Modifier.fillMaxSize())
@@ -227,7 +229,7 @@ fun LiturgXApp() {
                         containerColor = Color.Transparent,
                         modifier = Modifier.weight(1f),
                         topBar = {
-                            TopAppBar(
+                            if (!hideChrome) TopAppBar(
                                 title = {
                                     Crossfade(targetState = currentDest to lang, animationSpec = tween(160), label = "topTitle") { (dest, l) ->
                                         Text(
@@ -279,12 +281,9 @@ fun LiturgXApp() {
                                             }
                                         }
                                     }
-                                    // Instant 1-tap SW / EN language switcher
+                                    // Instant 1-tap SW -> EN -> SW/EN language switcher
                                     Surface(
-                                        onClick = {
-                                            val next = if (lang == AppLanguage.SW) AppLanguage.EN else AppLanguage.SW
-                                            vm.updateLanguage(next)
-                                        },
+                                        onClick = { vm.updateLanguage(lang.next()) },
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -320,7 +319,7 @@ fun LiturgXApp() {
                             )
                         },
                         bottomBar = {
-                            if (!useRail) {
+                            if (!useRail && !hideChrome) {
                                 Column {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
                                     NavigationBar(
@@ -421,6 +420,7 @@ fun LiturgXApp() {
                                         pendingJump = state.pendingBibleJump,
                                         onJumpHandled = { vm.consumeBibleJump() },
                                         onBibleDatabaseChanged = { vm.refreshBibleAvailability() },
+                                        onImmersiveChange = { isBibleImmersive = it },
                                         onSearchTriggerReady = { trigger -> bibleSearchTrigger = trigger },
                                     )
                                 }
