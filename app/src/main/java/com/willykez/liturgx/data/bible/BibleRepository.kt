@@ -91,7 +91,7 @@ class BibleRepository(private val context: Context) {
         val parsed = CitationParser.parseWithFallback(citation, fallbackBook) ?: return null
         val bookId = BibleBooks.resolveId(parsed.book) ?: return null
 
-        val db = BibleDatabaseHelper.getDatabase(context)
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return null
         val verses = mutableListOf<BibleVerse>()
 
         parsed.ranges.forEach { range ->

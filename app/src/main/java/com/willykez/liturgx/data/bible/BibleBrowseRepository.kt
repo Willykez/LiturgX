@@ -55,7 +55,7 @@ enum class SearchMode { PHRASE, ANY_WORD }
 class BibleBrowseRepository(private val context: Context) {
 
     fun allBooks(): List<BibleBookInfo> {
-        val db = BibleDatabaseHelper.getDatabase(context)
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return emptyList()
         db.rawQuery("SELECT _id, title, num, mode FROM chapters ORDER BY _id", null).use { cursor ->
             val books = mutableListOf<BibleBookInfo>()
             while (cursor.moveToNext()) {
@@ -80,7 +80,7 @@ class BibleBrowseRepository(private val context: Context) {
      * instead reliably gets a handful of headings-per-book placed one verse too early.
      */
     fun chapter(bookId: Int, chapterNum: Int): List<ChapterLine> {
-        val db = BibleDatabaseHelper.getDatabase(context)
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return emptyList()
         db.rawQuery(
             "SELECT position, head, text FROM texts WHERE chapter_id = ? AND chapter_num = ? ORDER BY rank",
             arrayOf(bookId.toString(), chapterNum.toString())
@@ -121,7 +121,7 @@ class BibleBrowseRepository(private val context: Context) {
         if (term.length < 2) return emptyList()
 
         val words = term.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val db = BibleDatabaseHelper.getDatabase(context)
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return emptyList()
 
         val whereClauses = mutableListOf("t.head = 0")
         val args = mutableListOf<String>()
@@ -186,7 +186,7 @@ class BibleBrowseRepository(private val context: Context) {
      *  from a Bible database that's since changed). Used by the Saved tab to render bookmarks/
      *  highlights/notes, which only store the address, not a text snapshot. */
     fun verseAt(bookId: Int, chapterNum: Int, position: Int): String? {
-        val db = BibleDatabaseHelper.getDatabase(context)
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return null
         db.rawQuery(
             "SELECT text FROM texts WHERE chapter_id = ? AND chapter_num = ? AND position = ? AND head = 0 LIMIT 1",
             arrayOf(bookId.toString(), chapterNum.toString(), position.toString())

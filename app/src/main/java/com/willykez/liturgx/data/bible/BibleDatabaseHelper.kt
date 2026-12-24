@@ -35,7 +35,7 @@ object BibleDatabaseHelper {
     @Volatile
     private var database: SQLiteDatabase? = null
 
-    fun getDatabase(context: Context): SQLiteDatabase {
+    fun getDatabase(context: Context): SQLiteDatabase? {
         database?.let { return it }
         synchronized(this) {
             database?.let { return it }
@@ -46,13 +46,19 @@ object BibleDatabaseHelper {
 
             if (!dest.exists() || installedVersion != DB_VERSION) {
                 dest.parentFile?.mkdirs()
+                val openedAsset = try {
+                    app.assets.open(ASSET_PATH)
+                } catch (_: java.io.IOException) {
+                    return null
+                }
                 if (dest.exists()) dest.delete()
-                app.assets.open(ASSET_PATH).use { input ->
+                openedAsset.use { input ->
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 prefs.edit().putInt(KEY_VERSION, DB_VERSION).apply()
             }
 
+            if (!dest.exists()) return null
             val opened = SQLiteDatabase.openDatabase(dest.path, null, SQLiteDatabase.OPEN_READONLY)
             database = opened
             return opened

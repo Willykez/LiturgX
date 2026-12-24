@@ -22,6 +22,12 @@ android {
     // a file and exports the other three secrets (KEY_ALIAS, KEY_PASSWORD, STORE_PASSWORD)
     // as env vars before invoking Gradle, so this block picks them up automatically.
     signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_PATH")
             if (keystorePath != null) {
@@ -34,6 +40,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -70,10 +79,13 @@ android {
     }
 }
 
-// AGP 9's auto-applied Kotlin plugin no longer exposes android { kotlinOptions {} } —
-// jvmToolchain is the modern, plugin-agnostic way to pin the Kotlin/Java target.
+// AGP 9's auto-applied Kotlin plugin no longer exposes android { kotlinOptions {} }.
+// Set jvmTarget via compilerOptions (instead of jvmToolchain(17)) so the build uses whichever
+// JDK is installed (e.g. JDK 21 in AI Studio) while still emitting Java 17 bytecode.
 kotlin {
-    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {
