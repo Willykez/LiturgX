@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
 import com.willykez.liturgx.core.LocalAppLanguage
@@ -61,6 +62,7 @@ import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.data.bible.BibleBooks
 import com.willykez.liturgx.data.bible.BiblePassage
 import com.willykez.liturgx.data.bible.BibleRepository
+import com.willykez.liturgx.data.bible.BilingualPassage
 import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.seasonAccent
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +112,8 @@ fun ReadingBlock(
         mutableStateOf(if (isBibleAvailable) ResolveState.IDLE else ResolveState.UNAVAILABLE)
     }
     var passage by remember(citation, lang) { mutableStateOf<BiblePassage?>(null) }
+    var bilingualPassage by remember(citation, lang) { mutableStateOf<BilingualPassage?>(null) }
+    var inlineLang by remember(citation, lang) { mutableStateOf(lang) }
     var showShareCard by remember(citation) { mutableStateOf(false) }
     var pendingOpenInBible by remember(citation) { mutableStateOf(false) }
 
@@ -125,7 +129,11 @@ fun ReadingBlock(
         resolveState = ResolveState.LOADING
         scope.launch {
             val result = withContext(Dispatchers.IO) { repository.getPassage(citation, language = lang) }
+            val bilingual = if (lang == AppLanguage.BOTH) {
+                withContext(Dispatchers.IO) { repository.getBilingualPassage(citation) }
+            } else null
             passage = result
+            bilingualPassage = bilingual
             resolveState = if (result != null) ResolveState.RESOLVED else ResolveState.UNAVAILABLE
         }
     }
@@ -203,7 +211,15 @@ fun ReadingBlock(
             IconButton(
                 onClick = {
                     val resolvedPassage = passage
-                    val toCopy = if (expanded && resolvedPassage != null) {
+                    val bp = bilingualPassage
+                    val toCopy = if (expanded && bp != null) {
+                        val formatted = when (inlineLang) {
+                            AppLanguage.SW -> bp.swahiliText()
+                            AppLanguage.EN -> bp.englishText()
+                            AppLanguage.BOTH -> bp.formatPlainText()
+                        }
+                        "${bp.citation}\n\n$formatted"
+                    } else if (expanded && resolvedPassage != null) {
                         "${resolvedPassage.citation}\n\n${resolvedPassage.renderedText()}"
                     } else {
                         citation
@@ -257,16 +273,31 @@ fun ReadingBlock(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
-            val text = passage?.renderedText().orEmpty()
+            val bp = bilingualPassage
+            val text = when {
+                bp != null && inlineLang == AppLanguage.SW -> bp.swahiliText()
+                bp != null && inlineLang == AppLanguage.EN -> bp.englishText()
+                bp != null -> bp.swahiliText() // Keep spoken TTS natural rather than mixing languages mid-sentence
+                else -> passage?.renderedText().orEmpty()
+            }
             val isReading = tts.currentlyReadingId == citation
             Column(modifier = Modifier.padding(end = 10.dp, top = 12.dp)) {
                 MissalDivider(startIndent = 0.dp)
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = onBg,
-                )
+                if (lang == AppLanguage.BOTH && bp != null) {
+                    BilingualPassageView(
+                        passage = bp,
+                        activeLang = inlineLang,
+                        accent = accent,
+                        onSelectLang = { inlineLang = it },
+                    )
+                } else {
+                    Text(
+                        text = passage?.renderedText().orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = onBg,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -330,13 +361,20 @@ fun ReadingBlock(
     }
 
     if (showShareCard) {
-        val response = ReadingPresenter.massResponseFor(kind.name, lang)
+        val response = ReadingPresenter.massResponseFor(kind.name, inlineLang)
+        val bp = bilingualPassage
+        val cardBody = when {
+            bp != null && inlineLang == AppLanguage.SW -> bp.swahiliText()
+            bp != null && inlineLang == AppLanguage.EN -> bp.englishText()
+            bp != null -> bp.formatPlainText()
+            else -> passage?.renderedText() ?: citation
+        }
         ShareCardDialog(
             dateText = dateText,
             seasonText = seasonLabel,
             kindLabel = displayLabel,
             citation = citation,
-            passage = passage?.renderedText() ?: citation,
+            passage = cardBody,
             responseText = response,
             liturgicalColor = color,
             onDismiss = { showShareCard = false },

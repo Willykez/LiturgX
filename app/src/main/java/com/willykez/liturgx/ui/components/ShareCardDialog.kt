@@ -143,7 +143,7 @@ fun ShareCardDialog(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = 500.dp)
                     .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center,
             ) {

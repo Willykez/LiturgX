@@ -30,14 +30,17 @@ enum class VersePart {
     /** Trailing "b", e.g. "12:10b". */
     B,
     /** Trailing "ab" or any other multi-letter combination, e.g. "12:10ab", "67:8abcd". */
-    AB;
+    AB,
+    /** Trailing "cd" in four-part psalm verses, e.g. "98:3cd-4". */
+    CD;
 
     companion object {
-        /** Classifies a lettered suffix (already lowercased) into one of the four values above. */
+        /** Classifies a lettered suffix (already lowercased) into one of the values above. */
         fun fromSuffix(suffix: String): VersePart = when (suffix) {
             "" -> ALL
             "a" -> A
             "b" -> B
+            "cd" -> CD
             else -> AB // "ab", or any other combination — see class doc for why this collapses to AB
         }
     }
@@ -59,4 +62,5 @@ fun VersePart.suffix(): String = when (this) {
     VersePart.A -> "a"
     VersePart.B -> "b"
     VersePart.AB -> "ab"
+    VersePart.CD -> "cd"
 }

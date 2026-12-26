@@ -6,6 +6,7 @@ import com.willykez.liturgx.core.ReadingItem
 import com.willykez.liturgx.core.ReadingPresenter
 import com.willykez.liturgx.data.DayResult
 import com.willykez.liturgx.data.bible.BiblePassage
+import com.willykez.liturgx.data.bible.BilingualPassage
 
 /**
  * Renders a day's readings as the plain-text block used when sharing to WhatsApp, Notes, etc. —
@@ -29,6 +30,7 @@ object DailyReadingShareFormatter {
         items: List<ReadingItem>,
         passages: Map<String, BiblePassage?>,
         language: AppLanguage = AppLanguage.SW,
+        bilingualPassages: Map<String, BilingualPassage?> = emptyMap(),
     ): String {
         val resolved = dayResult.resolved
         val sb = StringBuilder()
@@ -47,7 +49,9 @@ object DailyReadingShareFormatter {
             sb.appendLine(DIVIDER)
             sb.appendLine("${label.uppercase()}: ${item.citation}")
             sb.appendLine(DIVIDER)
-            val body = passages[item.citation]?.renderedText() ?: item.citation
+            val body = bilingualPassages[item.citation]?.formatPlainText()
+                ?: passages[item.citation]?.renderedText()
+                ?: item.citation
             sb.appendLine(body)
             sb.appendLine()
             ReadingPresenter.massResponseFor(item.kindKey, language)?.let { response ->

@@ -2,7 +2,9 @@ package com.willykez.liturgx.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.willykez.liturgx.core.AppStrings
@@ -17,6 +19,7 @@ import com.willykez.liturgx.ui.components.MissalDivider
 import com.willykez.liturgx.ui.components.MissalRow
 import com.willykez.liturgx.ui.components.MissalSectionHeader
 import com.willykez.liturgx.ui.theme.seasonAccent
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
@@ -31,16 +34,31 @@ fun HomeScreen(
     onOpenDate: (LocalDate) -> Unit,
     onOpenInBible: (bookId: Int, chapterNum: Int, verseNum: Int) -> Unit,
     onOpenSaint: (saintId: Int) -> Unit,
+    onOpenTab: (route: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val lang = LocalAppLanguage.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     DailyReadingsView(
         dayResult = todayResult,
         isBibleAvailable = isBibleAvailable,
         preface = todayPreface,
-        showHeader = true,
+        showHeader = false,
         isCompleted = isCompleted,
         onToggleCompleted = onToggleCompleted,
+        listState = listState,
+        extraHeaderContent = {
+            HomeHeroDashboard(
+                todayResult = todayResult,
+                onOpenTab = onOpenTab,
+                onOpenSaint = onOpenSaint,
+                onScrollToReadings = {
+                    scope.launch { listState.animateScrollToItem(1) }
+                },
+            )
+        },
         extraFooterContent = {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (upcomingHolidays.isNotEmpty()) {

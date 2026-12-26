@@ -1,7 +1,10 @@
 package com.willykez.liturgx.ui.saints
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,10 +42,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.willykez.liturgx.R
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
@@ -52,6 +66,10 @@ import com.willykez.liturgx.ui.components.MissalCard
 import com.willykez.liturgx.ui.components.MissalDivider
 import com.willykez.liturgx.ui.components.MissalEmptyState
 import com.willykez.liturgx.ui.components.MissalRow
+import com.willykez.liturgx.ui.theme.BrandBurgundyDeep
+import com.willykez.liturgx.ui.theme.BrandGoldSoft
+import com.willykez.liturgx.ui.theme.SansFont
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.seasonAccent
 
 private enum class SaintRankFilter(val match: String?) {
@@ -108,7 +126,78 @@ fun SaintsScreen(
         onSaintHandled()
     }
 
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_saints_banner)
+    } else null
+
     Column(modifier = modifier.fillMaxSize()) {
+        // Sacred burgundy & antique-gold fresco hero banner
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = BrandBurgundyDeep,
+            border = BorderStroke(1.dp, BrandGoldSoft.copy(alpha = 0.28f)),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                AsyncImage(
+                    model = R.drawable.img_saints_banner,
+                    contentDescription = "Calendar of Saints banner",
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    BrandBurgundyDeep.copy(alpha = 0.88f),
+                                    BrandBurgundyDeep.copy(alpha = 0.45f),
+                                ),
+                            ),
+                        ),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    Text(
+                        text = AppStrings.tabSaints(lang).uppercase(),
+                        fontFamily = SansFont,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = BrandGoldSoft,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = filtered.firstOrNull()?.jina ?: AppStrings.tabSaints(lang),
+                        fontFamily = SerifFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                        color = Color(0xFFFFF8EE),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = filtered.firstOrNull()?.let { "${it.tarehe} \u00b7 ${it.daraja}" }
+                            ?: "${saints.size}",
+                        fontFamily = SansFont,
+                        fontSize = 12.sp,
+                        color = Color(0xFFE7D8C5),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -126,11 +215,11 @@ fun SaintsScreen(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                cursorColor = accent,
+                cursorColor = MaterialTheme.colorScheme.primary,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,7 +228,7 @@ fun SaintsScreen(
         )
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(SaintRankFilter.entries) { filter ->
@@ -148,14 +237,14 @@ fun SaintsScreen(
                     onClick = { rankFilter = filter },
                     label = { Text(filter.labelFor(lang)) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.14f),
-                        selectedLabelColor = accent,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary,
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = rankFilter == filter,
                         borderColor = MaterialTheme.colorScheme.outlineVariant,
-                        selectedBorderColor = accent.copy(alpha = 0.35f),
+                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     ),
                     modifier = Modifier.testTag("saint_filter_${filter.name.lowercase()}"),
                 )

@@ -201,23 +201,45 @@ fun LiturgicalCard(
                 )
 
                 if (showDistinctBody) {
-                    Spacer(Modifier.height(if (isSquare) 10.dp else 16.dp))
+                    val bodyText = passage.trim()
+                    val isLong = bodyText.length > 520
+                    val isMedium = bodyText.length > 260
+                    val editorialFontSize = when {
+                        isLong -> 12.8.sp
+                        isMedium -> 14.sp
+                        else -> 15.8.sp
+                    }
+                    val editorialLineHeight = when {
+                        isLong -> 18.8.sp
+                        isMedium -> 21.sp
+                        else -> 24.sp
+                    }
+
+                    Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
                     Box(
                         modifier = Modifier
                             .width(28.dp)
                             .height(1.5.dp)
                             .background(palette.accent.copy(alpha = 0.7f)),
                     )
-                    Spacer(Modifier.height(if (isSquare) 10.dp else 16.dp))
+                    Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
                     Text(
-                        text = passage.trim(),
+                        text = bodyText,
                         fontFamily = SerifFont,
-                        fontSize = if (isSquare) 13.sp else if (isStory) 16.5.sp else 16.sp,
-                        lineHeight = if (isSquare) 19.sp else if (isStory) 26.sp else 25.sp,
+                        fontSize = when (cardFormat) {
+                            CardFormat.SQUARE -> 13.sp
+                            CardFormat.STORY -> if (isLong) 14.sp else 16.sp
+                            CardFormat.EDITORIAL -> editorialFontSize
+                        },
+                        lineHeight = when (cardFormat) {
+                            CardFormat.SQUARE -> 19.sp
+                            CardFormat.STORY -> if (isLong) 21.sp else 24.5.sp
+                            CardFormat.EDITORIAL -> editorialLineHeight
+                        },
                         color = palette.ink,
                         maxLines = when (cardFormat) {
                             CardFormat.SQUARE -> 7
-                            CardFormat.STORY -> 16
+                            CardFormat.STORY -> 18
                             CardFormat.EDITORIAL -> Int.MAX_VALUE
                         },
                         overflow = TextOverflow.Ellipsis,

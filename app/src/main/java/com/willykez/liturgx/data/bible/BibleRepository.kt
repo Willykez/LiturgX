@@ -28,6 +28,50 @@ data class BibleVerse(
     val part: VersePart = VersePart.ALL
 )
 
+/** One verse with cleanly separated Kiswahili and English text for bilingual missal layouts. */
+data class BilingualVerse(
+    val chapter: Int,
+    val verse: Int,
+    val swahili: String,
+    val english: String,
+    val startsNewRange: Boolean,
+    val isPoetic: Boolean = false,
+)
+
+data class BilingualPassage(
+    val book: String,
+    val citation: String,
+    val verses: List<BilingualVerse>,
+) {
+    fun formatPlainText(): String = verses.joinToString("\n\n") { v ->
+        if (v.english.isNotBlank() && v.english != v.swahili) {
+            "${v.verse}. ${v.swahili}\n   ${v.english}"
+        } else {
+            "${v.verse}. ${v.swahili}"
+        }
+    }
+
+    fun swahiliText(): String =
+        BiblePassage(
+            book = book,
+            citation = citation,
+            verses = verses.map {
+                BibleVerse(it.chapter, it.verse, it.swahili, it.startsNewRange, it.isPoetic)
+            },
+            hasGaps = false,
+        ).renderedText()
+
+    fun englishText(): String =
+        BiblePassage(
+            book = book,
+            citation = citation,
+            verses = verses.map {
+                BibleVerse(it.chapter, it.verse, it.english.ifBlank { it.swahili }, it.startsNewRange, it.isPoetic)
+            },
+            hasGaps = false,
+        ).renderedText()
+}
+
 data class BiblePassage(
     val book: String,
     val citation: String,
@@ -46,7 +90,7 @@ data class BiblePassage(
      *    from real sentence punctuation rather than the true editorial sense-line data (which
      *    this database doesn't carry for prose books).
      */
-    fun renderedText(): String {
+    fun renderedText(senseLines: Boolean = false): String {
         if (verses.isEmpty()) return ""
 
         val paragraphs = mutableListOf<StringBuilder>()
@@ -66,8 +110,12 @@ data class BiblePassage(
         return paragraphs.joinToString("\n\n") { paragraph ->
             val text = paragraph.toString()
             // Already poetic (contains its own internal line breaks) -- leave the source's own
-            // line structure alone rather than layering sentence-breaking on top of it.
-            if (text.contains('\n')) text else ScriptureLineBreaker.toSenseLines(text)
+            // line structure alone rather than flattening or re-breaking stanzas.
+            when {
+                text.contains('\n') -> text
+                senseLines -> ScriptureLineBreaker.toSenseLines(text)
+                else -> ScriptureLineBreaker.toFlowingProse(text)
+            }
         }
     }
 }
@@ -98,6 +146,9 @@ class BibleRepository(private val context: Context) {
         val db = BibleDatabaseHelper.getDatabase(context) ?: return null
         val verses = mutableListOf<BibleVerse>()
 
+        // Detect verses requested as both AB and CD (e.g. "Zaburi 98:1, 2-3ab, 3cd-4, 5-6")
+        // so we split them cleanly at the midpoint instead of duplicating the whole verse.
+        val partsByVerse = mutableMapOf<Pair<Int, Int>, MutableSet<VersePart>>()
         parsed.ranges.forEach { range ->
             val verseNumbers = range.verses().toList()
             verseNumbers.forEachIndexed { i, verseNum ->
@@ -108,20 +159,45 @@ class BibleRepository(private val context: Context) {
                     i == verseNumbers.lastIndex -> range.endPart
                     else -> VersePart.ALL
                 }
+                partsByVerse.getOrPut(range.chapter to verseNum) { mutableSetOf() }.add(part)
+            }
+        }
+
+        val emittedWholeOrText = mutableSetOf<Pair<Pair<Int, Int>, String>>()
+
+        parsed.ranges.forEach { range ->
+            val verseNumbers = range.verses().toList()
+            var emittedInRange = false
+            verseNumbers.forEachIndexed { i, verseNum ->
+                val part = when {
+                    verseNumbers.size == 1 ->
+                        if (range.startPart != VersePart.ALL) range.startPart else range.endPart
+                    i == 0 -> range.startPart
+                    i == verseNumbers.lastIndex -> range.endPart
+                    else -> VersePart.ALL
+                }
+                val key = range.chapter to verseNum
                 val rawText = queryVerseText(db, bookId, range.chapter, verseNum, language) ?: return@forEachIndexed
                 val isPoetic = rawText.contains('\n')
-                val displayText = splitVersePart(rawText, part)
+                val shouldSplitAbCd = partsByVerse[key]?.let { VersePart.AB in it && VersePart.CD in it } == true
+                val displayText = splitVersePart(rawText, part, splitAbCd = shouldSplitAbCd).trim()
+                if (displayText.isEmpty()) return@forEachIndexed
+
+                // Prevent repeating an identical verse or clause when consecutive ranges overlap
+                // (e.g. "2-3ab, 3cd-4" on a verse too short to split cleanly into distinct halves).
+                if (!emittedWholeOrText.add(key to displayText)) return@forEachIndexed
 
                 verses.add(
                     BibleVerse(
                         chapter = range.chapter,
                         verse = verseNum,
                         text = displayText,
-                        startsNewRange = i == 0,
+                        startsNewRange = !emittedInRange,
                         isPoetic = isPoetic,
                         part = part
                     )
                 )
+                emittedInRange = true
             }
         }
 
@@ -132,6 +208,90 @@ class BibleRepository(private val context: Context) {
             verses = verses,
             hasGaps = parsed.hasSkips()
         )
+    }
+
+    /**
+     * Resolves a citation into cleanly separated Swahili + English verse pairs, applying the same
+     * AB/CD split and duplicate guard used by [getPassage] so bilingual cards never mash lines
+     * together or duplicate psalm verses.
+     */
+    fun getBilingualPassage(
+        citation: String,
+        fallbackBook: String? = null,
+    ): BilingualPassage? {
+        val parsed = CitationParser.parseWithFallback(citation, fallbackBook) ?: return null
+        val bookId = BibleBooks.resolveId(parsed.book) ?: return null
+        val db = BibleDatabaseHelper.getDatabase(context) ?: return null
+
+        val partsByVerse = mutableMapOf<Pair<Int, Int>, MutableSet<VersePart>>()
+        parsed.ranges.forEach { range ->
+            val verseNumbers = range.verses().toList()
+            verseNumbers.forEachIndexed { i, verseNum ->
+                val part = when {
+                    verseNumbers.size == 1 ->
+                        if (range.startPart != VersePart.ALL) range.startPart else range.endPart
+                    i == 0 -> range.startPart
+                    i == verseNumbers.lastIndex -> range.endPart
+                    else -> VersePart.ALL
+                }
+                partsByVerse.getOrPut(range.chapter to verseNum) { mutableSetOf() }.add(part)
+            }
+        }
+
+        val emitted = mutableSetOf<Pair<Pair<Int, Int>, String>>()
+        val result = mutableListOf<BilingualVerse>()
+
+        parsed.ranges.forEach { range ->
+            val verseNumbers = range.verses().toList()
+            var emittedInRange = false
+            verseNumbers.forEachIndexed { i, verseNum ->
+                val part = when {
+                    verseNumbers.size == 1 ->
+                        if (range.startPart != VersePart.ALL) range.startPart else range.endPart
+                    i == 0 -> range.startPart
+                    i == verseNumbers.lastIndex -> range.endPart
+                    else -> VersePart.ALL
+                }
+                val key = range.chapter to verseNum
+                val raw = queryRawVerse(db, bookId, range.chapter, verseNum) ?: return@forEachIndexed
+                val rawSw = stripMarkup(raw.substringBefore("<br/>"))
+                val rawEn = if (raw.contains("<br/>")) stripMarkup(raw.substringAfter("<br/>")) else ""
+                val isPoetic = rawSw.contains('\n') || rawEn.contains('\n')
+                val shouldSplitAbCd = partsByVerse[key]?.let { VersePart.AB in it && VersePart.CD in it } == true
+                val sw = splitVersePart(rawSw, part, splitAbCd = shouldSplitAbCd).trim()
+                val en = if (rawEn.isNotBlank()) splitVersePart(rawEn, part, splitAbCd = shouldSplitAbCd).trim() else ""
+                if (sw.isEmpty() || !emitted.add(key to sw)) return@forEachIndexed
+
+                result.add(
+                    BilingualVerse(
+                        chapter = range.chapter,
+                        verse = verseNum,
+                        swahili = sw,
+                        english = en,
+                        startsNewRange = !emittedInRange,
+                        isPoetic = isPoetic,
+                    )
+                )
+                emittedInRange = true
+            }
+        }
+
+        if (result.isEmpty()) return null
+        return BilingualPassage(
+            book = BibleBooks.displayNameForId(bookId, com.willykez.liturgx.core.AppLanguage.BOTH, parsed.book),
+            citation = parsed.canonicalCitation(),
+            verses = result,
+        )
+    }
+
+    private fun queryRawVerse(db: SQLiteDatabase, bookId: Int, chapter: Int, verse: Int): String? {
+        db.rawQuery(
+            "SELECT text FROM texts WHERE chapter_id = ? AND chapter_num = ? AND position = ? AND head = 0 LIMIT 1",
+            arrayOf(bookId.toString(), chapter.toString(), verse.toString())
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            return cursor.getString(0)
+        }
     }
 
     private fun queryVerseText(
@@ -203,8 +363,14 @@ class BibleRepository(private val context: Context) {
          * [VersePart.AB] (and [VersePart.ALL]) return the full text unchanged — "ab" means both
          * halves were selected, which is the whole verse anyway.
          */
-        private fun splitVersePart(text: String, part: VersePart): String {
-            if (part != VersePart.A && part != VersePart.B) return text
+        private fun splitVersePart(
+            text: String,
+            part: VersePart,
+            splitAbCd: Boolean = false,
+        ): String {
+            val treatAsFirstHalf = part == VersePart.A || (splitAbCd && part == VersePart.AB)
+            val treatAsSecondHalf = part == VersePart.B || part == VersePart.CD
+            if (!treatAsFirstHalf && !treatAsSecondHalf) return text
 
             val lines = text.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
             val clauses: List<String> = when {
@@ -230,7 +396,7 @@ class BibleRepository(private val context: Context) {
                 }
             }
 
-            val selected = if (part == VersePart.A) clauses.subList(0, splitIndex) else clauses.subList(splitIndex, clauses.size)
+            val selected = if (treatAsFirstHalf) clauses.subList(0, splitIndex) else clauses.subList(splitIndex, clauses.size)
             val joiner = if (lines.size >= 2) "\n" else " "
             return closeClause(selected.joinToString(joiner))
         }

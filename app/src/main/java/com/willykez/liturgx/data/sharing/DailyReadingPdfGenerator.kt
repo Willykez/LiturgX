@@ -60,9 +60,9 @@ object DailyReadingPdfGenerator {
             val datePaint = PdfTheme.makePaint(sansRegular, 10.2f, PdfTheme.INK_MUTED)
             val labelPaint = PdfTheme.makePaint(sansBold, 8.4f, PdfTheme.INK_MUTED, letterSpacing = 0.10f)
             val gospelLabelPaint = PdfTheme.makePaint(sansBold, 8.4f, accentInt, letterSpacing = 0.10f)
-            val citationPaint = PdfTheme.makePaint(serifMedium, 12.5f, PdfTheme.INK)
-            val bodyPaint = PdfTheme.makePaint(serifRegular, 11.2f, PdfTheme.INK)
-            val responsePaint = PdfTheme.makePaint(serifItalic, 9.8f, PdfTheme.INK_MUTED)
+            val citationPaint = PdfTheme.makePaint(serifMedium, 12.2f, PdfTheme.INK)
+            val bodyPaint = PdfTheme.makePaint(serifRegular, 10.6f, PdfTheme.INK)
+            val responsePaint = PdfTheme.makePaint(serifItalic, 9.6f, PdfTheme.INK_MUTED)
 
             cursor.newPage(accentBar = accentInt)
 
@@ -95,15 +95,25 @@ object DailyReadingPdfGenerator {
                     currentLabelPaint,
                     citationPaint,
                 )
-                val bodyH = if (showBody) 10 + measureWrappedHeight(reading.passageText.trim(), bodyPaint) else 0
+                val bodyText = reading.passageText.trim()
+                val bodyH = if (showBody) 8 + measureWrappedHeight(bodyText, bodyPaint, lineMult = 1.22f) else 0
                 val responseH = reading.responseText?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { 8 + measureWrappedHeight(it, responsePaint) } ?: 0
                 val blockHeight = headerH + bodyH + responseH
 
-                cursor.keepTogetherIfPossible(blockHeight + 24)
+                // Avoid pushing a large reading onto a new page when ample space remains;
+                // only prevent awkward orphans (header + fewer than ~4 lines) or keep short
+                // readings intact near the bottom of a page.
+                val minOrphanHeight = headerH + if (showBody) minOf(bodyH, 76) else responseH
+                val pageCapacity = PdfTheme.PAGE_HEIGHT - 2 * MARGIN
+                if (blockHeight <= pageCapacity * 0.42f) {
+                    cursor.keepTogetherIfPossible(blockHeight + 16)
+                } else {
+                    cursor.keepTogetherIfPossible(minOrphanHeight + 16)
+                }
 
-                val startY = cursor.currentY()
                 val textIndent = if (isGospel) 12 else 0
+                if (isGospel) cursor.beginLeftAccentBar(accentInt)
 
                 cursor.drawHeaderRow(
                     label = reading.kindLabel.uppercase(),
@@ -114,28 +124,25 @@ object DailyReadingPdfGenerator {
                 )
 
                 if (showBody) {
-                    cursor.advance(10)
-                    cursor.drawWrapped(reading.passageText.trim(), bodyPaint, indent = textIndent)
+                    cursor.advance(8)
+                    cursor.drawWrapped(bodyText, bodyPaint, indent = textIndent, lineMult = 1.22f)
                 }
 
                 reading.responseText?.trim()?.takeIf { it.isNotEmpty() }?.let { response ->
                     cursor.advance(8)
-                    cursor.drawWrapped(response, responsePaint, indent = textIndent)
+                    cursor.drawWrapped(response, responsePaint, indent = textIndent, lineMult = 1.18f)
                 }
 
-                // Dignified thin left accent bar only for the Gospel climax
-                if (isGospel) {
-                    cursor.drawLeftAccentBar(startY, cursor.currentY(), accentInt)
-                }
+                if (isGospel) cursor.endLeftAccentBar()
 
-                cursor.advance(16)
+                cursor.advance(14)
                 if (index != readings.lastIndex) {
                     cursor.drawHairline()
-                    cursor.advance(16)
+                    cursor.advance(14)
                 }
             }
 
-            cursor.advance(20)
+            cursor.advance(18)
             cursor.drawClosingMark(accentInt)
             cursor.finishPage()
 
@@ -147,15 +154,20 @@ object DailyReadingPdfGenerator {
         }
     }
 
-    private fun measureWrappedHeight(text: String, paint: TextPaint, width: Int = CONTENT_WIDTH): Int {
+    private fun measureWrappedHeight(
+        text: String,
+        paint: TextPaint,
+        width: Int = CONTENT_WIDTH,
+        lineMult: Float = 1.18f,
+    ): Int {
         if (text.isEmpty()) return 0
         return text.split("\n").sumOf { paragraph ->
             if (paragraph.isEmpty()) {
-                (paint.textSize * 0.8f).toInt()
+                (paint.textSize * 0.68f).toInt()
             } else {
                 StaticLayout.Builder
                     .obtain(paragraph, 0, paragraph.length, paint, width)
-                    .setLineSpacing(2f, 1.18f)
+                    .setLineSpacing(1.5f, lineMult)
                     .build()
                     .height
             }
@@ -188,11 +200,26 @@ object DailyReadingPdfGenerator {
         private var canvas: Canvas? = null
         private var y = MARGIN
         private var pageNumber = 0
+        private var activeAccentColor: Int? = null
+        private var activeAccentStartY: Int = MARGIN
 
-        fun currentY(): Int = y
+        fun beginLeftAccentBar(accent: Int) {
+            activeAccentColor = accent
+            activeAccentStartY = y
+        }
+
+        fun endLeftAccentBar() {
+            val accent = activeAccentColor ?: return
+            drawLeftAccentBar(activeAccentStartY, y, accent)
+            activeAccentColor = null
+        }
 
         fun newPage(accentBar: Int? = null) {
             page?.let {
+                val active = activeAccentColor
+                if (active != null && y > activeAccentStartY) {
+                    drawLeftAccentBar(activeAccentStartY, y, active)
+                }
                 PdfTheme.drawRunningFooter(it.canvas, context, footerLabel, pageNumber, MARGIN, language)
                 document.finishPage(it)
             }
@@ -208,10 +235,17 @@ object DailyReadingPdfGenerator {
             page = newPage
             canvas = c
             y = MARGIN
+            if (activeAccentColor != null) {
+                activeAccentStartY = MARGIN
+            }
         }
 
         fun finishPage() {
             page?.let {
+                val active = activeAccentColor
+                if (active != null && y > activeAccentStartY) {
+                    drawLeftAccentBar(activeAccentStartY, y, active)
+                }
                 PdfTheme.drawRunningFooter(it.canvas, context, footerLabel, pageNumber, MARGIN, language)
                 document.finishPage(it)
             }
@@ -312,13 +346,13 @@ object DailyReadingPdfGenerator {
             val width = CONTENT_WIDTH - indent
             text.split("\n").forEach { paragraph ->
                 if (paragraph.isEmpty()) {
-                    advance((paint.textSize * 0.8f).toInt())
+                    advance((paint.textSize * 0.68f).toInt())
                     return@forEach
                 }
                 val layout = StaticLayout.Builder
                     .obtain(paragraph, 0, paragraph.length, paint, width)
                     .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .setLineSpacing(2f, lineMult)
+                    .setLineSpacing(1.5f, lineMult)
                     .build()
 
                 var lineIndex = 0

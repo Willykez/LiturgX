@@ -20,23 +20,31 @@ enum class ThemeMode(val label: String, val englishLabel: String) {
     fun labelFor(lang: AppLanguage): String = if (lang == AppLanguage.EN) englishLabel else label
 }
 
-// Quiet Missal Light — warm ivory paper, deep ink, crisp hairlines.
-val IvoryBackground = Color(0xFFFCFBF8)
-val IvorySurface = Color(0xFFF5F3EE)
-val IvorySurfaceElevated = Color(0xFFFFFFFF)
-val IvoryInk = Color(0xFF181715)
-val IvoryInkMuted = Color(0xFF666159)
-val IvoryOutline = Color(0xFFD9D4CA)
-val IvoryOutlineVariant = Color(0xFFEAE6DD)
+// Signature Brand Tokens — Liturgical Burgundy, Antique Gold & Warm Parchment Cream.
+val BrandBurgundy = Color(0xFF5B141F)
+val BrandBurgundyDeep = Color(0xFF3E0C14)
+val BrandBurgundyDarkBar = Color(0xFF380D15)
+val BrandGold = Color(0xFFC99A3B)
+val BrandGoldSoft = Color(0xFFE0B85A)
+val BrandGoldOnDark = Color(0xFFE2BE6B)
 
-// Quiet Missal Dark — calm obsidian, soft parchment ink, restrained borders.
-val ObsidianBackground = Color(0xFF101012)
-val ObsidianSurface = Color(0xFF19191C)
-val ObsidianSurfaceElevated = Color(0xFF212126)
-val ObsidianInk = Color(0xFFF2EFE9)
-val ObsidianInkMuted = Color(0xFFA09A90)
-val ObsidianOutline = Color(0xFF3A3840)
-val ObsidianOutlineVariant = Color(0xFF27262B)
+// Warm Parchment Light — soft antique cream, warm sepia ink, parchment borders.
+val IvoryBackground = Color(0xFFFAF5EE)
+val IvorySurface = Color(0xFFF2EAE0)
+val IvorySurfaceElevated = Color(0xFFFFFDF9)
+val IvoryInk = Color(0xFF231A16)
+val IvoryInkMuted = Color(0xFF6D5D54)
+val IvoryOutline = Color(0xFFD8CBB9)
+val IvoryOutlineVariant = Color(0xFFE8DDD0)
+
+// Nocturne Sanctuary Dark — deep warm espresso-obsidian, wine accents, warm cream ink.
+val ObsidianBackground = Color(0xFF141010)
+val ObsidianSurface = Color(0xFF1E1717)
+val ObsidianSurfaceElevated = Color(0xFF281F1F)
+val ObsidianInk = Color(0xFFF4EDE3)
+val ObsidianInkMuted = Color(0xFFAE9F94)
+val ObsidianOutline = Color(0xFF473737)
+val ObsidianOutlineVariant = Color(0xFF302424)
 
 // Backwards-compatible aliases referenced by existing utility files.
 val DarkBackground = ObsidianBackground
@@ -50,13 +58,13 @@ val LightOnSurfaceVariant = IvoryInkMuted
 
 private val LocalLiturgicalDark = staticCompositionLocalOf { false }
 
-/** High-contrast, dignified liturgical pigments tuned per polarity. */
+/** High-contrast, dignified liturgical pigments calibrated to harmonize with burgundy & parchment. */
 fun liturgicalColorValue(color: LiturgicalColor, darkTheme: Boolean): Color = when (color) {
-    LiturgicalColor.ZAMBARAU -> if (darkTheme) Color(0xFFB394E8) else Color(0xFF5B3691)
-    LiturgicalColor.NYEUPE -> if (darkTheme) Color(0xFFDAB659) else Color(0xFF916E14)
-    LiturgicalColor.NYEKUNDU -> if (darkTheme) Color(0xFFE07385) else Color(0xFF9C1E33)
-    LiturgicalColor.KIJANI -> if (darkTheme) Color(0xFF6AC093) else Color(0xFF1C6B47)
-    LiturgicalColor.WARIDI -> if (darkTheme) Color(0xFFE597BD) else Color(0xFFB24E79)
+    LiturgicalColor.ZAMBARAU -> if (darkTheme) Color(0xFFC0A2F0) else Color(0xFF5D348E)
+    LiturgicalColor.NYEUPE -> if (darkTheme) Color(0xFFE2BE6B) else Color(0xFF9C721A)
+    LiturgicalColor.NYEKUNDU -> if (darkTheme) Color(0xFFE27A8A) else Color(0xFF8C1D2E)
+    LiturgicalColor.KIJANI -> if (darkTheme) Color(0xFF72C598) else Color(0xFF1F6B47)
+    LiturgicalColor.WARIDI -> if (darkTheme) Color(0xFFE79DC0) else Color(0xFFB04A76)
 }
 
 /** Composable-friendly accent lookup matching current theme polarity. */
@@ -67,7 +75,7 @@ fun seasonAccent(color: LiturgicalColor): Color =
 @Composable
 fun seasonAccentSoft(color: LiturgicalColor): Color {
     val dark = LocalLiturgicalDark.current
-    return liturgicalColorValue(color, dark).copy(alpha = if (dark) 0.14f else 0.09f)
+    return liturgicalColorValue(color, dark).copy(alpha = if (dark) 0.16f else 0.10f)
 }
 
 @Composable
@@ -84,17 +92,20 @@ fun LiturgXTheme(
     textScale: Float = TextScale.DEFAULT,
     content: @Composable () -> Unit,
 ) {
-    val primaryColor = liturgicalColorValue(accent, darkTheme)
+    val seasonColor = liturgicalColorValue(accent, darkTheme)
+    val primaryColor = if (darkTheme) BrandGoldOnDark else BrandBurgundy
     val scheme = if (darkTheme) {
         darkColorScheme(
             primary = primaryColor,
-            onPrimary = ObsidianBackground,
-            primaryContainer = primaryColor.copy(alpha = 0.18f),
-            onPrimaryContainer = primaryColor,
-            secondary = primaryColor,
+            onPrimary = Color(0xFF2B1805),
+            primaryContainer = BrandBurgundy,
+            onPrimaryContainer = Color(0xFFF6E7D0),
+            secondary = seasonColor,
             onSecondary = ObsidianBackground,
             secondaryContainer = ObsidianSurfaceElevated,
             onSecondaryContainer = ObsidianInk,
+            tertiary = BrandBurgundy,
+            onTertiary = Color(0xFFF8EDE0),
             background = ObsidianBackground,
             onBackground = ObsidianInk,
             surface = ObsidianSurface,
@@ -105,20 +116,22 @@ fun LiturgXTheme(
             surfaceContainerLow = ObsidianSurface,
             surfaceContainer = ObsidianSurface,
             surfaceContainerHigh = ObsidianSurfaceElevated,
-            surfaceContainerHighest = Color(0xFF28282E),
+            surfaceContainerHighest = Color(0xFF332626),
             outline = ObsidianOutline,
             outlineVariant = ObsidianOutlineVariant,
         )
     } else {
         lightColorScheme(
             primary = primaryColor,
-            onPrimary = Color.White,
-            primaryContainer = primaryColor.copy(alpha = 0.12f),
-            onPrimaryContainer = primaryColor,
-            secondary = primaryColor,
-            onSecondary = Color.White,
+            onPrimary = Color(0xFFFFFAF2),
+            primaryContainer = Color(0xFFF0DFD8),
+            onPrimaryContainer = BrandBurgundyDeep,
+            secondary = BrandGold,
+            onSecondary = Color(0xFF2A1905),
             secondaryContainer = IvorySurface,
             onSecondaryContainer = IvoryInk,
+            tertiary = seasonColor,
+            onTertiary = Color.White,
             background = IvoryBackground,
             onBackground = IvoryInk,
             surface = IvorySurfaceElevated,
@@ -128,8 +141,8 @@ fun LiturgXTheme(
             surfaceContainerLowest = IvorySurfaceElevated,
             surfaceContainerLow = IvoryBackground,
             surfaceContainer = IvorySurface,
-            surfaceContainerHigh = Color(0xFFEFEDE7),
-            surfaceContainerHighest = Color(0xFFE7E3DA),
+            surfaceContainerHigh = Color(0xFFEDE2D4),
+            surfaceContainerHighest = Color(0xFFE4D6C5),
             outline = IvoryOutline,
             outlineVariant = IvoryOutlineVariant,
         )

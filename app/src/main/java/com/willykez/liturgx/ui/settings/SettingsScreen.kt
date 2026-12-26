@@ -54,11 +54,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import com.willykez.liturgx.R
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.EpiphanyMode
@@ -75,6 +85,11 @@ import com.willykez.liturgx.ui.components.MissalDivider
 import com.willykez.liturgx.ui.components.MissalRow
 import com.willykez.liturgx.ui.components.MissalSectionHeader
 import com.willykez.liturgx.ui.components.PdfPreviewDialog
+import com.willykez.liturgx.ui.theme.BrandBurgundy
+import com.willykez.liturgx.ui.theme.BrandBurgundyDeep
+import com.willykez.liturgx.ui.theme.BrandGoldSoft
+import com.willykez.liturgx.ui.theme.SansFont
+import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.TextScale
 import com.willykez.liturgx.ui.theme.ThemeMode
 import com.willykez.liturgx.ui.theme.seasonAccent
@@ -210,6 +225,51 @@ fun SettingsSheetContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            // --- BRAND HEADER CARD ---
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = BrandBurgundyDeep,
+                border = BorderStroke(1.dp, BrandGoldSoft.copy(alpha = 0.28f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val crestPreview = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.img_missal_crest)
+                    } else null
+                    AsyncImage(
+                        model = R.drawable.img_missal_crest,
+                        contentDescription = "LiturgX emblem",
+                        placeholder = crestPreview,
+                        error = crestPreview,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "LiturgX",
+                            fontFamily = SerifFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 20.sp,
+                            color = Color(0xFFFFF8EE),
+                        )
+                        Text(
+                            text = AppStrings.dailyReadingsFooter(language),
+                            fontFamily = SansFont,
+                            fontSize = 12.sp,
+                            color = Color(0xFFE7D8C5),
+                        )
+                    }
+                }
+            }
+
             // --- LANGUAGE & APPEARANCE ---
             Column {
                 MissalSectionHeader(AppStrings.sectionAppearance(language))

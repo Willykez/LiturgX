@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalPreface
 import com.willykez.liturgx.core.LocalAppLanguage
@@ -78,7 +81,9 @@ fun DailyReadingsView(
     showHeader: Boolean = true,
     isCompleted: Boolean = false,
     onToggleCompleted: (() -> Unit)? = null,
+    extraHeaderContent: (@Composable () -> Unit)? = null,
     extraFooterContent: (@Composable () -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
     onOpenInBible: ((bookId: Int, chapterNum: Int, verseNum: Int) -> Unit)? = null,
     onOpenSaint: ((saintId: Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -119,11 +124,18 @@ fun DailyReadingsView(
     suspend fun resolveDayCardReadings(): List<DayCardReading> =
         withContext(Dispatchers.IO) {
             items.map { item ->
-                val passage = if (isBibleAvailable) repository.getPassage(item.citation, language = lang) else null
+                val text = if (isBibleAvailable) {
+                    if (lang == AppLanguage.BOTH) {
+                        repository.getBilingualPassage(item.citation)?.formatPlainText()
+                            ?: repository.getPassage(item.citation, language = lang)?.renderedText()
+                    } else {
+                        repository.getPassage(item.citation, language = lang)?.renderedText()
+                    }
+                } else null
                 DayCardReading(
                     kindLabel = item.label,
                     citation = item.citation,
-                    passageText = passage?.renderedText() ?: item.citation,
+                    passageText = text ?: item.citation,
                     responseText = ReadingPresenter.massResponseFor(item.kindKey, lang),
                 )
             }
@@ -133,14 +145,28 @@ fun DailyReadingsView(
         if (preparing != SharePreparing.NONE) return
         preparing = SharePreparing.TEXT
         scope.launch {
-            val passages = withContext(Dispatchers.IO) {
+            val (passages, bilingualPassages) = withContext(Dispatchers.IO) {
                 if (isBibleAvailable) {
-                    items.associate { it.citation to repository.getPassage(it.citation, language = lang) }
+                    val p = items.associate { it.citation to repository.getPassage(it.citation, language = lang) }
+                    val bp = if (lang == AppLanguage.BOTH) {
+                        items.associate { it.citation to repository.getBilingualPassage(it.citation) }
+                    } else {
+                        emptyMap()
+                    }
+                    p to bp
                 } else {
-                    emptyMap()
+                    emptyMap<String, com.willykez.liturgx.data.bible.BiblePassage?>() to
+                        emptyMap<String, com.willykez.liturgx.data.bible.BilingualPassage?>()
                 }
             }
-            val text = DailyReadingShareFormatter.format(dayResult, dateLine, items, passages, language = lang)
+            val text = DailyReadingShareFormatter.format(
+                dayResult = dayResult,
+                dateLine = dateLine,
+                items = items,
+                passages = passages,
+                language = lang,
+                bilingualPassages = bilingualPassages,
+            )
             preparing = SharePreparing.NONE
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -173,11 +199,14 @@ fun DailyReadingsView(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (showHeader) 8.dp else 12.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (extraHeaderContent != null) 14.dp else if (showHeader) 8.dp else 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (showHeader) {
+        if (extraHeaderContent != null) {
+            item { extraHeaderContent() }
+        } else if (showHeader) {
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val eyebrow = buildString {

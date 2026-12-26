@@ -62,10 +62,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -76,6 +80,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
+import com.willykez.liturgx.R
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LocalAppLanguage
@@ -87,6 +93,10 @@ import com.willykez.liturgx.ui.guide.GuideScreen
 import com.willykez.liturgx.ui.home.HomeScreen
 import com.willykez.liturgx.ui.saints.SaintsScreen
 import com.willykez.liturgx.ui.settings.SettingsSheetContent
+import com.willykez.liturgx.ui.theme.BrandBurgundy
+import com.willykez.liturgx.ui.theme.BrandBurgundyDarkBar
+import com.willykez.liturgx.ui.theme.BrandGoldOnDark
+import com.willykez.liturgx.ui.theme.BrandGoldSoft
 import com.willykez.liturgx.ui.theme.LiturgXTheme
 import com.willykez.liturgx.ui.theme.SerifFont
 import com.willykez.liturgx.ui.theme.isDarkThemeActive
@@ -159,18 +169,20 @@ fun LiturgXApp() {
 
     val darkTheme = isDarkThemeActive(state.themeMode)
     val view = LocalView.current
-    SideEffect {
-        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = !darkTheme
-        controller.isAppearanceLightNavigationBars = !darkTheme
-    }
-
     var showSettingsSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetScope = rememberCoroutineScope()
     var bibleSearchTrigger by remember { mutableStateOf<() -> Unit>({}) }
     var isBibleImmersive by remember { mutableStateOf(false) }
+    val hideChrome = currentRoute == AppDest.Biblia.route && isBibleImmersive
+
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        // Burgundy top bar stays dark in both polarities, so keep status bar icons light unless fullscreen reader is open in light mode.
+        controller.isAppearanceLightStatusBars = if (hideChrome) !darkTheme else false
+        controller.isAppearanceLightNavigationBars = !darkTheme
+    }
 
     CompositionLocalProvider(LocalAppLanguage provides lang) {
         LiturgXTheme(
@@ -179,10 +191,13 @@ fun LiturgXApp() {
             textScale = state.textScale,
         ) {
             val accent = seasonAccent(accentColor)
+            val navSelected = if (darkTheme) BrandGoldOnDark else BrandBurgundy
             val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+            val topBarBg = if (darkTheme) BrandBurgundyDarkBar else BrandBurgundy
+            val topBarInk = Color(0xFFFAF3E8)
+            val bottomBarBg = if (darkTheme) Color(0xFF1A1313) else Color(0xFFF6EFE5)
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val hideChrome = currentRoute == AppDest.Biblia.route && isBibleImmersive
                 val useRail = maxWidth >= 600.dp && !hideChrome
 
                 if (state.useLiturgicalBackground) {
@@ -194,7 +209,7 @@ fun LiturgXApp() {
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (useRail) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                            containerColor = bottomBarBg,
                             modifier = Modifier.fillMaxHeight(),
                         ) {
                             Spacer(Modifier.size(16.dp))
@@ -212,11 +227,11 @@ fun LiturgXApp() {
                                     },
                                     label = { Text(label, maxLines = 1) },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = accent,
-                                        selectedTextColor = accent,
+                                        selectedIconColor = navSelected,
+                                        selectedTextColor = navSelected,
                                         unselectedIconColor = onSurfaceVariant,
                                         unselectedTextColor = onSurfaceVariant,
-                                        indicatorColor = accent.copy(alpha = 0.14f),
+                                        indicatorColor = navSelected.copy(alpha = if (darkTheme) 0.18f else 0.12f),
                                     ),
                                     modifier = Modifier.testTag("nav_${dest.route}"),
                                 )
@@ -232,16 +247,40 @@ fun LiturgXApp() {
                             if (!hideChrome) TopAppBar(
                                 title = {
                                     Crossfade(targetState = currentDest to lang, animationSpec = tween(160), label = "topTitle") { (dest, l) ->
-                                        Text(
-                                            text = dest.titleFor(l),
-                                            style = if (dest == AppDest.Leo) {
-                                                MaterialTheme.typography.headlineSmall.copy(fontFamily = SerifFont)
-                                            } else {
-                                                MaterialTheme.typography.titleLarge
-                                            },
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            maxLines = 1,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (dest == AppDest.Leo) {
+                                                val previewPainter = if (LocalInspectionMode.current) {
+                                                    painterResource(R.drawable.img_missal_crest)
+                                                } else null
+                                                AsyncImage(
+                                                    model = R.drawable.img_missal_crest,
+                                                    contentDescription = "LiturgX crest",
+                                                    placeholder = previewPainter,
+                                                    error = previewPainter,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .padding(end = 10.dp)
+                                                        .size(30.dp)
+                                                        .clip(RoundedCornerShape(8.dp)),
+                                                )
+                                            }
+                                            Text(
+                                                text = dest.titleFor(l),
+                                                style = if (dest == AppDest.Leo) {
+                                                    MaterialTheme.typography.headlineSmall.copy(
+                                                        fontFamily = SerifFont,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                } else {
+                                                    MaterialTheme.typography.titleLarge.copy(
+                                                        fontFamily = SerifFont,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                },
+                                                color = topBarInk,
+                                                maxLines = 1,
+                                            )
+                                        }
                                     }
                                 },
                                 actions = {
@@ -253,14 +292,14 @@ fun LiturgXApp() {
                                             Icon(
                                                 Icons.Filled.Search,
                                                 contentDescription = AppStrings.searchScripture(lang),
-                                                tint = accent,
+                                                tint = BrandGoldSoft,
                                             )
                                         }
                                     }
                                     if (state.streak > 0) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = accent.copy(alpha = 0.12f),
+                                            color = BrandGoldSoft.copy(alpha = 0.22f),
                                             modifier = Modifier.padding(end = 6.dp),
                                         ) {
                                             Row(
@@ -270,13 +309,13 @@ fun LiturgXApp() {
                                                 Icon(
                                                     Icons.Filled.LocalFireDepartment,
                                                     contentDescription = AppStrings.streakDescription(lang, state.streak),
-                                                    tint = accent,
+                                                    tint = BrandGoldSoft,
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                                 Text(
                                                     text = " ${state.streak}",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = accent,
+                                                    color = topBarInk,
                                                 )
                                             }
                                         }
@@ -285,8 +324,8 @@ fun LiturgXApp() {
                                     Surface(
                                         onClick = { vm.updateLanguage(lang.next()) },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, BrandGoldSoft.copy(alpha = 0.45f)),
                                         modifier = Modifier
                                             .padding(end = 2.dp)
                                             .testTag("top_language_toggle"),
@@ -295,7 +334,7 @@ fun LiturgXApp() {
                                             text = lang.shortLabel,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = onSurfaceVariant,
+                                            color = topBarInk,
                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                         )
                                     }
@@ -306,14 +345,14 @@ fun LiturgXApp() {
                                         Icon(
                                             Icons.Filled.Settings,
                                             contentDescription = AppStrings.settings(lang),
-                                            tint = onSurfaceVariant,
+                                            tint = topBarInk.copy(alpha = 0.90f),
                                             modifier = Modifier.size(22.dp),
                                         )
                                     }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = Color.Transparent,
-                                    scrolledContainerColor = Color.Transparent,
+                                    containerColor = topBarBg,
+                                    scrolledContainerColor = topBarBg,
                                 ),
                                 windowInsets = TopAppBarDefaults.windowInsets,
                             )
@@ -323,7 +362,7 @@ fun LiturgXApp() {
                                 Column {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
                                     NavigationBar(
-                                        containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                        containerColor = bottomBarBg,
                                         tonalElevation = 0.dp,
                                         windowInsets = WindowInsets.navigationBars,
                                     ) {
@@ -342,11 +381,11 @@ fun LiturgXApp() {
                                                 label = { Text(label, maxLines = 1) },
                                                 alwaysShowLabel = true,
                                                 colors = NavigationBarItemDefaults.colors(
-                                                    selectedIconColor = accent,
-                                                    selectedTextColor = accent,
+                                                    selectedIconColor = navSelected,
+                                                    selectedTextColor = navSelected,
                                                     unselectedIconColor = onSurfaceVariant,
                                                     unselectedTextColor = onSurfaceVariant,
-                                                    indicatorColor = accent.copy(alpha = 0.14f),
+                                                    indicatorColor = navSelected.copy(alpha = if (darkTheme) 0.18f else 0.12f),
                                                 ),
                                                 modifier = Modifier.testTag("nav_${dest.route}"),
                                             )
@@ -390,6 +429,7 @@ fun LiturgXApp() {
                                             vm.requestSaintJump(saintId)
                                             navigateTo(AppDest.Watakatifu.route)
                                         },
+                                        onOpenTab = { route -> navigateTo(route) },
                                     )
                                 }
                                 composable(AppDest.Kalenda.route) {

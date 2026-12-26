@@ -102,6 +102,14 @@ class CitationParserTest {
         assertEquals(VersePart.A, refs("Ufunuo 1:1a").single().part)
         assertEquals(VersePart.B, refs("Ufunuo 1:1b").single().part)
         assertEquals(VersePart.AB, refs("Ufunuo 1:1ab").single().part)
+        assertEquals(VersePart.CD, refs("Ufunuo 1:1cd").single().part)
         assertEquals(VersePart.ALL, refs("Ufunuo 1:1").single().part)
+    }
+
+    @Test
+    fun `Zaburi 98 -- overlapping 3ab and 3cd preserve distinct verse parts`() {
+        val result = refs("Zaburi 98:1, 2-3ab, 3cd-4, 5-6")
+        val verse3Parts = result.filter { it.chapter == 98 && it.verse == 3 }.map { it.part }
+        assertEquals(listOf(VersePart.AB, VersePart.CD), verse3Parts)
     }
 }

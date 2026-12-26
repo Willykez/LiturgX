@@ -11,10 +11,14 @@ package com.willykez.liturgx.data.bible
  * can't fragment a clause mid-thought the way a naive "split on every comma" approach would.
  */
 object ScriptureLineBreaker {
-    private val SENTENCE_BOUNDARY = Regex("""(?<=[.!?;])\s+""")
+    private val SENTENCE_BOUNDARY = Regex("""(?<=[.!?])\s+""")
 
     fun toSenseLines(text: String): String {
         val sentences = text.split(SENTENCE_BOUNDARY).map { it.trim() }.filter { it.isNotEmpty() }
         return if (sentences.size <= 1) text else sentences.joinToString("\n")
     }
+
+    /** Collapses stray single newlines/spaces inside a prose paragraph into clean flowing prose. */
+    fun toFlowingProse(text: String): String =
+        text.replace(Regex("""\s+"""), " ").trim()
 }

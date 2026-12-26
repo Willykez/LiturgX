@@ -77,9 +77,12 @@ object AppStrings {
     fun searchScripture(l: AppLanguage) = pickText(l, "Tafuta andiko", "Search Scripture")
 
     // Daily Readings & Home
-    fun massReadings(l: AppLanguage) = pickText(l, "Masomo ya Misa", "Mass Readings")
-    fun readDone(l: AppLanguage) = pickText(l, "Umesoma", "Read")
-    fun markRead(l: AppLanguage) = pickText(l, "Nimemaliza", "Mark read")
+    fun massReadings(l: AppLanguage) = when (l) {
+        AppLanguage.BOTH -> "Masomo"
+        else -> pickText(l, "Masomo ya Misa", "Mass Readings")
+    }
+    fun readDone(l: AppLanguage) = pickCompact(l, "Umesoma", "Read")
+    fun markRead(l: AppLanguage) = pickCompact(l, "Nimemaliza", "Mark read")
     fun markReadDesc(l: AppLanguage, done: Boolean) =
         if (done) pickText(l, "Umesoma leo", "Completed today")
         else pickText(l, "Weka alama umesoma", "Mark as read")
@@ -98,8 +101,14 @@ object AppStrings {
         pickText(l, "Ukumbusho wa hiari: $name", "Optional memorial: $name")
     fun upcomingFeasts(l: AppLanguage) = pickText(l, "Sikukuu Zinazokuja", "Upcoming Feasts")
     fun upcomingSaints(l: AppLanguage) = pickText(l, "Watakatifu Wanaokuja", "Upcoming Saints")
-    fun yearCycleLabel(l: AppLanguage, year: String) = pickText(l, "Mwaka $year", "Year $year")
-    fun weekdayCycleLabel(l: AppLanguage, cycle: String) = pickText(l, "Mzunguko $cycle", "Cycle $cycle")
+    fun yearCycleLabel(l: AppLanguage, year: String) = when (l) {
+        AppLanguage.BOTH -> "Yr $year"
+        else -> pickText(l, "Mwaka $year", "Year $year")
+    }
+    fun weekdayCycleLabel(l: AppLanguage, cycle: String) = when (l) {
+        AppLanguage.BOTH -> "Cycle $cycle"
+        else -> pickText(l, "Mzunguko $cycle", "Cycle $cycle")
+    }
     fun readScripture(l: AppLanguage, expanded: Boolean) =
         if (expanded) pickText(l, "Funga andiko", "Hide passage")
         else pickText(l, "Soma andiko", "Read passage")
