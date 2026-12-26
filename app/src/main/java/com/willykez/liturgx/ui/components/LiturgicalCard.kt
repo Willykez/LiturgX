@@ -1,5 +1,6 @@
 package com.willykez.liturgx.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +23,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.LiturgicalColor
@@ -35,8 +47,9 @@ import com.willykez.liturgx.ui.theme.SansFont
 import com.willykez.liturgx.ui.theme.SerifFont
 
 /**
- * Editorial Quiet Missal single-reading share card supporting Print (flexible),
- * Square (1:1 social post), and Story (9:16 WhatsApp Status / Instagram Story) formats.
+ * Live preview mirroring [com.willykez.liturgx.data.sharing.ShareCardRenderer.renderSingleCard]
+ * with sanctuary artwork, ornamental manuscript framing, warm radial glow, deduplicated book
+ * eyebrows, and upright-SW / italic-EN bilingual pairing.
  */
 @Composable
 fun LiturgicalCard(
@@ -47,19 +60,24 @@ fun LiturgicalCard(
     passage: String,
     responseText: String? = null,
     liturgicalColor: LiturgicalColor,
-    cardTheme: CardTheme = CardTheme.PAPER,
-    cardFormat: CardFormat = CardFormat.EDITORIAL,
+    cardTheme: CardTheme = CardTheme.SANCTUARY,
+    cardFormat: CardFormat = CardFormat.STORY,
     brandName: String = "LiturgX",
     language: AppLanguage = LocalAppLanguage.current,
     modifier: Modifier = Modifier,
 ) {
     val palette = cardPaletteFor(cardTheme, liturgicalColor)
-    val shape = RoundedCornerShape(if (cardFormat == CardFormat.STORY) 22.dp else 18.dp)
+    val previewShape = RoundedCornerShape(6.dp)
     val colorName = liturgicalColor.labelFor(language).replaceFirstChar { it.uppercase() }
+    val distinctSeason = dedupeEyebrow(seasonText, citation)
     val showDistinctBody = passage.isNotBlank() && passage.trim() != citation.trim()
+    val (primaryBody, secondaryBody) = if (showDistinctBody) splitPrimarySecondary(passage) else "" to null
+    val totalLen = passage.trim().length
+
     val fixedRatio = cardFormat.aspectRatio
     val isStory = cardFormat == CardFormat.STORY
     val isSquare = cardFormat == CardFormat.SQUARE
+    val isCentered = isSquare || isStory
 
     val frameModifier = if (fixedRatio != null) {
         modifier
@@ -69,28 +87,68 @@ fun LiturgicalCard(
         modifier.fillMaxWidth()
     }
 
-    Column(
+    Box(
         modifier = frameModifier
-            .clip(shape)
-            .background(palette.background)
-            .border(1.dp, palette.rule, shape),
+            .clip(previewShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(palette.background, palette.backgroundEnd),
+                ),
+            ),
     ) {
-        // Restrained top liturgical color rule
+        // Full-bleed sanctuary artwork backdrop for photo-rich themes
+        val bgRes = cardTheme.backgroundRes
+        if (bgRes != null) {
+            val isPreview = LocalInspectionMode.current
+            AsyncImage(
+                model = bgRes,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                placeholder = if (isPreview) painterResource(bgRes) else null,
+                error = if (isPreview) painterResource(bgRes) else null,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to palette.scrimTop,
+                            0.50f to palette.scrimMid,
+                            1f to palette.scrimBottom,
+                        ),
+                    ),
+            )
+        }
+
+        // Subtle warm sanctuary radial spotlight glow behind centerpiece text
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(if (isStory) 6.dp else 4.dp)
-                .background(palette.accent),
+                .matchParentSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(palette.glow, Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.44f),
+                            radius = size.width * 0.62f,
+                        ),
+                    )
+                },
         )
 
+        // Illuminated-manuscript double hairline border with diamond corner ticks
+        OrnamentalCardFrame(
+            outerColor = palette.frameOuter,
+            innerColor = palette.frameInner,
+            insetDp = 12.dp,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        // Foreground typography layout
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .then(if (fixedRatio != null) Modifier.weight(1f) else Modifier)
-                .padding(
-                    horizontal = if (isSquare) 22.dp else 26.dp,
-                    vertical = if (isStory) 30.dp else 22.dp,
-                ),
+                .then(if (fixedRatio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .padding(horizontal = 30.dp, vertical = 28.dp),
             verticalArrangement = if (fixedRatio != null) Arrangement.SpaceBetween else Arrangement.Top,
         ) {
             // Masthead
@@ -101,7 +159,7 @@ fun LiturgicalCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CrossEmblem(color = palette.accent, size = 16.dp, strokeWidthDp = 1.6f)
+                        CrossEmblem(color = palette.accent, size = 15.dp, strokeWidthDp = 1.6f)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = brandName,
@@ -113,7 +171,7 @@ fun LiturgicalCard(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Box(
                             modifier = Modifier
@@ -125,7 +183,7 @@ fun LiturgicalCard(
                             text = colorName.uppercase(),
                             fontFamily = SansFont,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             letterSpacing = 1.sp,
                             color = palette.accent,
                             maxLines = 1,
@@ -133,143 +191,165 @@ fun LiturgicalCard(
                         )
                     }
                 }
-                Spacer(Modifier.height(if (isStory) 18.dp else 14.dp))
-                HorizontalDivider(color = palette.rule, thickness = 1.dp)
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = palette.rule, thickness = 0.8.dp)
             }
 
-            // Central reading focal area
+            // Centerpiece Scripture block (optically centered on Square & Story)
             Column(
                 modifier = if (fixedRatio != null) {
-                    Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
                 } else {
-                    Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 22.dp)
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 26.dp, bottom = 28.dp)
                 },
+                horizontalAlignment = if (isCentered) Alignment.CenterHorizontally else Alignment.Start,
                 verticalArrangement = if (fixedRatio != null) Arrangement.Center else Arrangement.Top,
             ) {
-                Text(
-                    text = seasonText.uppercase(),
-                    fontFamily = SansFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.2.sp,
-                    color = palette.accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
+                if (distinctSeason != null) {
+                    Text(
+                        text = distinctSeason.uppercase(),
+                        fontFamily = SansFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        color = palette.accent,
+                        textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+
                 Text(
                     text = dateText,
                     fontFamily = SansFont,
-                    fontSize = if (isSquare) 11.sp else 12.sp,
+                    fontSize = if (isSquare) 10.sp else 11.sp,
                     color = palette.inkMuted,
+                    textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(if (isStory) 28.dp else 16.dp))
+                Spacer(Modifier.height(if (isSquare) 14.dp else 22.dp))
 
                 Text(
                     text = kindLabel.uppercase(),
                     fontFamily = SansFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 9.5.sp,
-                    letterSpacing = 1.2.sp,
-                    color = palette.inkMuted,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.4.sp,
+                    color = palette.accent,
+                    textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(6.dp))
+
+                val citationSize = when {
+                    isStory && totalLen < 180 -> 26.sp
+                    isStory && totalLen < 420 -> 23.sp
+                    isSquare && totalLen < 200 -> 22.sp
+                    totalLen > 650 -> 19.sp
+                    else -> 21.5.sp
+                }
                 Text(
                     text = citation,
                     fontFamily = SerifFont,
                     fontWeight = FontWeight.Medium,
-                    fontSize = when {
-                        isStory && !showDistinctBody -> 32.sp
-                        isStory -> 25.sp
-                        isSquare && !showDistinctBody -> 26.sp
-                        isSquare -> 20.sp
-                        showDistinctBody -> 22.sp
-                        else -> 28.sp
-                    },
-                    lineHeight = when {
-                        isStory && !showDistinctBody -> 38.sp
-                        isStory -> 31.sp
-                        isSquare -> 26.sp
-                        else -> 32.sp
-                    },
+                    fontSize = citationSize,
+                    lineHeight = citationSize * 1.18f,
                     color = palette.ink,
+                    textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
                 )
 
-                if (showDistinctBody) {
-                    val bodyText = passage.trim()
-                    val isLong = bodyText.length > 520
-                    val isMedium = bodyText.length > 260
-                    val editorialFontSize = when {
-                        isLong -> 12.8.sp
-                        isMedium -> 14.sp
-                        else -> 15.8.sp
-                    }
-                    val editorialLineHeight = when {
-                        isLong -> 18.8.sp
-                        isMedium -> 21.sp
-                        else -> 24.sp
-                    }
+                Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
+                CenterOrnamentRule(
+                    color = palette.frameOuter,
+                    halfWidthDp = if (isCentered) 30f else 22f,
+                )
+                Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
 
-                    Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(28.dp)
-                            .height(1.5.dp)
-                            .background(palette.accent.copy(alpha = 0.7f)),
-                    )
-                    Spacer(Modifier.height(if (isSquare) 10.dp else 14.dp))
+                val bodySize = when {
+                    isStory && totalLen < 160 -> 17.sp
+                    isStory && totalLen < 320 -> 15.sp
+                    isStory && totalLen < 620 -> 13.5.sp
+                    isStory -> 12.sp
+                    isSquare && totalLen < 160 -> 14.sp
+                    isSquare && totalLen < 320 -> 12.5.sp
+                    isSquare -> 11.sp
+                    totalLen < 220 -> 15.sp
+                    totalLen < 600 -> 13.5.sp
+                    else -> 12.sp
+                }
+
+                if (primaryBody.isNotEmpty()) {
                     Text(
-                        text = bodyText,
+                        text = primaryBody,
                         fontFamily = SerifFont,
-                        fontSize = when (cardFormat) {
-                            CardFormat.SQUARE -> 13.sp
-                            CardFormat.STORY -> if (isLong) 14.sp else 16.sp
-                            CardFormat.EDITORIAL -> editorialFontSize
-                        },
-                        lineHeight = when (cardFormat) {
-                            CardFormat.SQUARE -> 19.sp
-                            CardFormat.STORY -> if (isLong) 21.sp else 24.5.sp
-                            CardFormat.EDITORIAL -> editorialLineHeight
-                        },
+                        fontSize = bodySize,
+                        lineHeight = bodySize * 1.38f,
                         color = palette.ink,
+                        textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
                         maxLines = when (cardFormat) {
-                            CardFormat.SQUARE -> 7
-                            CardFormat.STORY -> 18
+                            CardFormat.SQUARE -> if (secondaryBody != null) 5 else 8
+                            CardFormat.STORY -> 16
                             CardFormat.EDITORIAL -> Int.MAX_VALUE
                         },
                         overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    Spacer(Modifier.height(16.dp))
+                }
+
+                if (!secondaryBody.isNullOrBlank()) {
+                    Spacer(Modifier.height(if (isSquare) 8.dp else 11.dp))
                     Box(
                         modifier = Modifier
-                            .width(34.dp)
-                            .height(1.5.dp)
-                            .background(palette.accent.copy(alpha = 0.75f)),
+                            .width(24.dp)
+                            .height(0.8.dp)
+                            .background(palette.rule),
+                    )
+                    Spacer(Modifier.height(if (isSquare) 8.dp else 10.dp))
+                    val secSize = bodySize * 0.84f
+                    Text(
+                        text = secondaryBody,
+                        fontFamily = SerifFont,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = secSize,
+                        lineHeight = secSize * 1.4f,
+                        color = palette.inkSecondary,
+                        textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
+                        maxLines = when (cardFormat) {
+                            CardFormat.SQUARE -> 4
+                            CardFormat.STORY -> 12
+                            CardFormat.EDITORIAL -> Int.MAX_VALUE
+                        },
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 if (!responseText.isNullOrBlank() && !isSquare) {
-                    Spacer(Modifier.height(if (isStory) 22.dp else 18.dp))
-                    Column(
+                    Spacer(Modifier.height(if (isStory) 18.dp else 16.dp))
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(palette.surface)
+                            .border(0.8.dp, palette.rule, RoundedCornerShape(8.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         Text(
                             text = responseText.trim(),
                             fontFamily = SerifFont,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = palette.inkMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.5.sp,
+                            color = palette.inkSecondary,
+                            textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -277,8 +357,8 @@ fun LiturgicalCard(
 
             // Footer
             Column {
-                HorizontalDivider(color = palette.rule, thickness = 1.dp)
-                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = palette.rule, thickness = 0.8.dp)
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -287,7 +367,7 @@ fun LiturgicalCard(
                     Text(
                         text = AppStrings.dailyReadingsFooter(language),
                         fontFamily = SansFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 8.5.sp,
                         color = palette.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -296,13 +376,55 @@ fun LiturgicalCard(
                     Text(
                         text = AppStrings.motto(language),
                         fontFamily = SansFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
                         letterSpacing = 1.sp,
-                        color = palette.inkMuted,
+                        color = palette.accent,
                     )
                 }
             }
         }
+    }
+}
+
+/** Delicate gold divider line interrupted by a centered geometric diamond. */
+@Composable
+private fun CenterOrnamentRule(
+    color: Color,
+    halfWidthDp: Float,
+) {
+    Canvas(
+        modifier = Modifier
+            .width((halfWidthDp * 2).dp)
+            .height(8.dp),
+    ) {
+        val cy = size.height / 2f
+        val cx = size.width / 2f
+        val gap = 6.dp.toPx()
+        val stroke = 1.dp.toPx()
+
+        drawLine(
+            color = color,
+            start = Offset(0f, cy),
+            end = Offset(cx - gap, cy),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(cx + gap, cy),
+            end = Offset(size.width, cy),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        val d = 2.6.dp.toPx()
+        val p = Path().apply {
+            moveTo(cx, cy - d)
+            lineTo(cx + d, cy)
+            lineTo(cx, cy + d)
+            lineTo(cx - d, cy)
+            close()
+        }
+        drawPath(p, color = color)
     }
 }
