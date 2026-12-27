@@ -58,9 +58,11 @@ import coil.compose.AsyncImage
 import com.willykez.liturgx.R
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
+import com.willykez.liturgx.core.CommonOfSaints
 import com.willykez.liturgx.core.LiturgicalColor
 import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.Saint
+import com.willykez.liturgx.ui.components.CommonReadingsList
 import com.willykez.liturgx.ui.components.LiturgicalDot
 import com.willykez.liturgx.ui.components.MissalCard
 import com.willykez.liturgx.ui.components.MissalDivider
@@ -92,6 +94,7 @@ private enum class SaintRankFilter(val match: String?) {
 fun SaintsScreen(
     saints: List<Saint>,
     color: LiturgicalColor,
+    commons: List<CommonOfSaints> = emptyList(),
     pendingSaintId: Int? = null,
     onSaintHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -106,12 +109,15 @@ fun SaintsScreen(
     var expandedIds by remember { mutableStateOf(setOf<Int>()) }
     val listState = rememberLazyListState()
 
+    val commonsByKey = remember(commons) { commons.associateBy { it.key } }
+
     val filtered = remember(query, rankFilter, saints) {
         saints.filter { saint ->
             val matchesRank = rankFilter.match == null || saint.daraja.equals(rankFilter.match, ignoreCase = true)
             val matchesQuery = query.isBlank() ||
                 saint.jina.contains(query, ignoreCase = true) ||
-                saint.tarehe.contains(query, ignoreCase = true)
+                saint.tarehe.contains(query, ignoreCase = true) ||
+                saint.wasifu.orEmpty().contains(query, ignoreCase = true)
             matchesRank && matchesQuery
         }
     }
@@ -186,8 +192,7 @@ fun SaintsScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = filtered.firstOrNull()?.let { "${it.tarehe} \u00b7 ${it.daraja}" }
-                            ?: "${saints.size}",
+                        text = AppStrings.saintsCountLabel(lang, saints.size),
                         fontFamily = SansFont,
                         fontSize = 12.sp,
                         color = Color(0xFFE7D8C5),
@@ -269,14 +274,19 @@ fun SaintsScreen(
                         filtered.forEachIndexed { index, saint ->
                             val saintColor = seasonAccent(LiturgicalColor.fromSwahili(saint.rangi))
                             val expanded = saint.id in expandedIds
-                            val hasBio = !saint.wasifu.isNullOrBlank()
+                            val common = saint.commonKey?.let { commonsByKey[it] }
+                            val hasDetails = !saint.wasifu.isNullOrBlank() || common != null
 
                             Column {
                                 MissalRow(
                                     title = saint.jina,
-                                    subtitle = "${saint.tarehe} \u00b7 ${saint.daraja}",
+                                    subtitle = buildString {
+                                        append("${saint.tarehe} \u00b7 ${saint.daraja}")
+                                        if (common != null) append(" \u00b7 ${common.jina}")
+                                    },
+                                    subtitleMaxLines = 2,
                                     leading = { LiturgicalDot(color = saintColor, size = 9.dp) },
-                                    trailing = if (hasBio) {
+                                    trailing = if (hasDetails) {
                                         {
                                             Icon(
                                                 imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -286,19 +296,53 @@ fun SaintsScreen(
                                             )
                                         }
                                     } else null,
-                                    onClick = if (hasBio) {
+                                    onClick = if (hasDetails) {
                                         {
                                             expandedIds = if (expanded) expandedIds - saint.id else expandedIds + saint.id
                                         }
                                     } else null,
                                 )
-                                AnimatedVisibility(visible = expanded && hasBio) {
-                                    Text(
-                                        text = saint.wasifu.orEmpty(),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = onBgDim,
-                                        modifier = Modifier.padding(start = 39.dp, end = 16.dp, bottom = 14.dp),
-                                    )
+                                AnimatedVisibility(visible = expanded && hasDetails) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 39.dp, end = 16.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        saint.wasifu?.takeIf { it.isNotBlank() }?.let { bio ->
+                                            Text(
+                                                text = bio,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = onBgDim,
+                                            )
+                                        }
+                                        if (common != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = saintColor.copy(alpha = 0.08f),
+                                                border = BorderStroke(0.8.dp, saintColor.copy(alpha = 0.24f)),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "${AppStrings.commonOfSaintsEyebrow(lang)} \u00b7 ${common.jina}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = accent,
+                                                    )
+                                                    CommonReadingsList(
+                                                        common = common,
+                                                        accent = saintColor,
+                                                        lang = lang,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if (index != filtered.lastIndex) MissalDivider(startIndent = 39.dp)

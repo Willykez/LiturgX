@@ -21,12 +21,22 @@ object LiturgicalDayResolver {
             weekdayCycle = weekdayCycle,
             entryKeys = spot.entryKeys,
             dayFilter = spot.dayFilter,
-            color = spot.color
+            color = spot.color,
+            sourceSeason = spot.sourceSeason ?: season,
         )
     }
 
-    /** True if a fixed-calendar lookup (sikukuu_maalum / kalenda_ya_watakatifu) must be skipped
-     *  outright, per precedence rule 5: Advent Dec 17-24 and all Lent weekdays outrank them. */
+    /** True if regular saint memorials/feasts (kalenda_ya_watakatifu) must be skipped outright:
+     *  Advent Dec 17-24, all Lent, and Holy Week/Easter Octave suppress ordinary memorials. */
     fun skipsFixedCalendar(date: LocalDate, season: Season): Boolean =
         season == Season.KWARESIMA || (season == Season.MAJILIO && date.monthValue == 12 && date.dayOfMonth in 17..24)
+
+    /** True if a fixed-date Solemnity in `sikukuu_maalum` (e.g. St. Joseph Mar 19, Annunciation Mar 25,
+     *  Immaculate Conception Dec 8) is eligible to celebrate on this day (non-Sunday outside Triduum/Holy Week/Easter Octave). */
+    fun allowsFixedSolemnity(date: LocalDate): Boolean {
+        val a = Computus.anchorsFor(date.year)
+        if (date.dayOfWeek == java.time.DayOfWeek.SUNDAY) return false
+        if (!date.isBefore(a.palmSunday) && !date.isAfter(a.easterSunday.plusDays(7))) return false
+        return true
+    }
 }

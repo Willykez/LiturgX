@@ -11,8 +11,8 @@ android {
         applicationId = "com.willykez.liturgx"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // Release signing is driven entirely by environment variables so the real keystore and

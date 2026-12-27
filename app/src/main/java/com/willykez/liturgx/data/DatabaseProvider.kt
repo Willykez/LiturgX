@@ -23,7 +23,7 @@ object DatabaseProvider {
     private const val KEY_VERSION = "lectionary_db_version"
 
     /** Bump this whenever assets/lectionary_swahili.db is replaced with new content. */
-    const val DB_VERSION = 2
+    const val DB_VERSION = 3
 
     @Volatile private var db: SQLiteDatabase? = null
 

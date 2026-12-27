@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,12 +32,15 @@ import androidx.compose.ui.unit.dp
 import com.willykez.liturgx.core.AppLanguage
 import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.ColorMeaning
+import com.willykez.liturgx.core.CommonOfSaints
+import com.willykez.liturgx.core.LectionaryMetadata
 import com.willykez.liturgx.core.LiturgicalColor
 import com.willykez.liturgx.core.LiturgicalPreface
 import com.willykez.liturgx.core.LocalAppLanguage
 import com.willykez.liturgx.core.PrecedenceRule
 import com.willykez.liturgx.core.YearCycleEntry
 import com.willykez.liturgx.core.pickText
+import com.willykez.liturgx.ui.components.CommonOfSaintsCard
 import com.willykez.liturgx.ui.components.LiturgicalDot
 import com.willykez.liturgx.ui.components.LiturgicalPill
 import com.willykez.liturgx.ui.components.MissalCard
@@ -48,10 +51,11 @@ import com.willykez.liturgx.ui.theme.seasonAccent
 import java.time.LocalDate
 
 private enum class GuideTab {
-    COLORS, PREFACES, RULES, CYCLES;
+    COLORS, COMMONS, PREFACES, RULES, CYCLES;
 
     fun labelFor(lang: AppLanguage): String = when (this) {
         COLORS -> AppStrings.guideColors(lang)
+        COMMONS -> AppStrings.guideCommons(lang)
         PREFACES -> AppStrings.guidePrefaces(lang)
         RULES -> AppStrings.guideRanks(lang)
         CYCLES -> AppStrings.guideCycles(lang)
@@ -60,9 +64,9 @@ private enum class GuideTab {
 
 /**
  * Clean native liturgical reference guide powered directly by the bundled tables
- * `rangi_za_liturujia`, `prefasi_za_liturujia`, `daraja_precedence`, and `mizunguko_ya_miaka`.
+ * `rangi_za_liturujia`, `misa_za_kawaida_za_watakatifu`, `prefasi_za_liturujia`,
+ * `daraja_precedence`, `mizunguko_ya_miaka`, and `metadata_toleo`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuideScreen(
     accentColor: LiturgicalColor,
@@ -70,6 +74,8 @@ fun GuideScreen(
     prefaces: List<LiturgicalPreface>,
     precedenceRules: List<PrecedenceRule>,
     yearCycles: List<YearCycleEntry>,
+    commons: List<CommonOfSaints> = emptyList(),
+    datasetMetadata: LectionaryMetadata? = null,
     modifier: Modifier = Modifier,
 ) {
     val lang = LocalAppLanguage.current
@@ -78,23 +84,26 @@ fun GuideScreen(
     val currentYear = remember { LocalDate.now().year }
 
     Column(modifier = modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GuideTab.entries.forEachIndexed { index, tab ->
-                SegmentedButton(
-                    selected = selectedTab == tab,
+            items(GuideTab.entries) { tab ->
+                val selected = selectedTab == tab
+                FilterChip(
+                    selected = selected,
                     onClick = { selectedTab = tab },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = GuideTab.entries.size),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = accent.copy(alpha = 0.14f),
-                        activeContentColor = accent,
-                        activeBorderColor = accent.copy(alpha = 0.35f),
-                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
                     label = { Text(tab.labelFor(lang), maxLines = 1) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = accent.copy(alpha = 0.14f),
+                        selectedLabelColor = accent,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = accent.copy(alpha = 0.35f),
+                    ),
                     modifier = Modifier.testTag("guide_tab_${tab.name.lowercase()}"),
                 )
             }
@@ -102,8 +111,8 @@ fun GuideScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             when (selectedTab) {
                 GuideTab.COLORS -> item {
@@ -131,6 +140,28 @@ fun GuideScreen(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             )
                         }
+                    }
+                }
+
+                GuideTab.COMMONS -> {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MissalSectionHeader(AppStrings.guideCommonsHeader(lang))
+                            Text(
+                                text = AppStrings.guideCommonsSubtitle(lang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                    }
+                    items(commons, key = { it.key }) { common ->
+                        CommonOfSaintsCard(
+                            common = common,
+                            accent = accent,
+                            lang = lang,
+                            showEyebrow = false,
+                        )
                     }
                 }
 
@@ -224,6 +255,23 @@ fun GuideScreen(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                         )
                     }
+                }
+            }
+
+            if (datasetMetadata != null && datasetMetadata.version.isNotBlank()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = buildString {
+                            append(AppStrings.lectionaryDataVersion(lang, datasetMetadata.version))
+                            if (datasetMetadata.updatedDate.isNotBlank()) {
+                                append(" \u00b7 ${datasetMetadata.updatedDate}")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                    )
                 }
             }
         }

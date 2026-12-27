@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.willykez.liturgx.core.AppLanguage
+import com.willykez.liturgx.core.AppStrings
 import com.willykez.liturgx.core.ColorMeaning
 import com.willykez.liturgx.core.LiturgicalPreface
 import com.willykez.liturgx.core.PrecedenceRule
@@ -45,10 +46,12 @@ data class LiturgXUiState(
     val upcomingHolidays: List<UpcomingEvent> = emptyList(),
     val upcomingSaints: List<UpcomingEvent> = emptyList(),
     val saints: List<Saint> = emptyList(),
+    val commons: List<com.willykez.liturgx.core.CommonOfSaints> = emptyList(),
     val prefaces: List<LiturgicalPreface> = emptyList(),
     val precedenceRules: List<PrecedenceRule> = emptyList(),
     val colorMeanings: List<ColorMeaning> = emptyList(),
     val yearCycles: List<YearCycleEntry> = emptyList(),
+    val datasetMetadata: com.willykez.liturgx.core.LectionaryMetadata? = null,
     val region: RegionSettings = RegionSettings(),
     val language: AppLanguage = AppLanguage.SW,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -118,22 +121,26 @@ class LectionaryViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadReferenceData() {
         viewModelScope.launch {
-            val (saints, prefaces, rules, colors, cycles) = withContext(Dispatchers.IO) {
+            val bundle = withContext(Dispatchers.IO) {
                 ReferenceBundle(
                     saints = repository.allSaints(),
+                    commons = repository.allCommons(),
                     prefaces = repository.allPrefaces(),
                     rules = repository.allPrecedenceRules(),
                     colors = repository.allColorMeanings(),
                     cycles = repository.allYearCycles(),
+                    metadata = repository.datasetMetadata(),
                 )
             }
             _uiState.update {
                 it.copy(
-                    saints = saints,
-                    prefaces = prefaces,
-                    precedenceRules = rules,
-                    colorMeanings = colors,
-                    yearCycles = cycles,
+                    saints = bundle.saints,
+                    commons = bundle.commons,
+                    prefaces = bundle.prefaces,
+                    precedenceRules = bundle.rules,
+                    colorMeanings = bundle.colors,
+                    yearCycles = bundle.cycles,
+                    datasetMetadata = bundle.metadata,
                 )
             }
         }
@@ -309,10 +316,12 @@ class LectionaryViewModel(app: Application) : AndroidViewModel(app) {
 
     private data class ReferenceBundle(
         val saints: List<Saint>,
+        val commons: List<com.willykez.liturgx.core.CommonOfSaints>,
         val prefaces: List<LiturgicalPreface>,
         val rules: List<PrecedenceRule>,
         val colors: List<ColorMeaning>,
         val cycles: List<YearCycleEntry>,
+        val metadata: com.willykez.liturgx.core.LectionaryMetadata?,
     )
 
     companion object {
@@ -324,6 +333,7 @@ class LectionaryViewModel(app: Application) : AndroidViewModel(app) {
             "alhamisi_kuu", "ijumaa_kuu", "vigilia_ya_pasaka", "kupaa_kwa_bwana",
             "fungu_takatifu_la_mwili_na_damu_ya_kristo", "familia_takatifu",
             "ubatizo_wa_bwana", "moyo_mtakatifu_wa_yesu", "utatu_mtakatifu",
+            "mama_wa_kanisa", "moyo_safi_wa_bikira_maria",
         )
         private val MAJOR_SAINT_RANKS = setOf("Sikukuu", "Sikukuu Kuu")
 
@@ -344,14 +354,16 @@ class LectionaryViewModel(app: Application) : AndroidViewModel(app) {
                     val saintRank = resolved.overridingSaint?.daraja
                     val isMajor = saintRank != null && saintRank in MAJOR_SAINT_RANKS
                     val isHoliday = resolved.periodKey in HOLIDAY_PERIOD_KEYS ||
-                        resolved.season.key == "sikukuu_maalum" || isMajor
+                        resolved.season.key == "sikukuu_maalum" || isMajor || resolved.transferredFrom != null
                     val shortDate = SwahiliDate.shortDisplayDate(date, language)
 
                     when {
                         isHoliday && holidays.size < UPCOMING_MAX_ITEMS -> holidays += UpcomingEvent(
                             date = date,
                             title = resolved.overridingSaint?.jina ?: resolved.label,
-                            subtitle = shortDate,
+                            subtitle = if (resolved.transferredFrom != null) {
+                                "${AppStrings.transferredSolemnityBadge(language)} \u00b7 $shortDate"
+                            } else shortDate,
                             color = resolved.color,
                             saintId = resolved.overridingSaint?.id,
                             isHoliday = true,

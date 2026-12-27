@@ -280,6 +280,18 @@ fun DailyReadingsView(
             }
         }
 
+        // Transferred solemnity notice (GNLYC §60 — St. Joseph, Annunciation, Immaculate Conception)
+        resolved.transferredNote?.let { note ->
+            item {
+                TransferredSolemnityBanner(
+                    note = note,
+                    isTransferredOut = resolved.isTransferredOut,
+                    accent = accent,
+                    lang = lang,
+                )
+            }
+        }
+
         // Readings section inside one cohesive missal card
         item {
             Column {
@@ -384,6 +396,17 @@ fun DailyReadingsView(
                         message = AppStrings.noReadingsBody(lang),
                     )
                 }
+            }
+        }
+
+        // Common of Saints readings (when a saint memorial/feast is celebrated today)
+        dayResult.commonOfSaints?.let { common ->
+            item {
+                CommonOfSaintsCard(
+                    common = common,
+                    accent = accent,
+                    lang = lang,
+                )
             }
         }
 

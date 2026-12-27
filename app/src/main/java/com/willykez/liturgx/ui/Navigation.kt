@@ -467,6 +467,7 @@ fun LiturgXApp() {
                                 composable(AppDest.Watakatifu.route) {
                                     SaintsScreen(
                                         saints = state.saints,
+                                        commons = state.commons,
                                         color = state.selectedResult.resolved.color,
                                         pendingSaintId = state.pendingSaintId,
                                         onSaintHandled = { vm.consumeSaintJump() },
@@ -479,6 +480,8 @@ fun LiturgXApp() {
                                         prefaces = state.prefaces,
                                         precedenceRules = state.precedenceRules,
                                         yearCycles = state.yearCycles,
+                                        commons = state.commons,
+                                        datasetMetadata = state.datasetMetadata,
                                     )
                                 }
                             }

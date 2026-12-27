@@ -54,7 +54,11 @@ data class ResolvedDay(
     val dayFilter: String? = null,   // the `day` column filter (Mon..Sat, or a date string)
     val overridingSaint: Saint? = null,   // set when a fixed-calendar entry outranks the season
     val optionalMemorial: Saint? = null,  // set when today ALSO has an optional memorial (not swapped in)
-    val color: LiturgicalColor = LiturgicalColor.KIJANI
+    val color: LiturgicalColor = LiturgicalColor.KIJANI,
+    val sourceSeason: Season = season,    // DB `season` table partition when different (e.g. Trinity/Corpus Christi)
+    val transferredNote: String? = null,  // explanation when a solemnity is moved to/from this date
+    val transferredFrom: LocalDate? = null,
+    val isTransferredOut: Boolean = false,
 )
 
 data class Reading(
@@ -68,7 +72,8 @@ data class Reading(
     val somoLaPili: String?,
     val shangilio: String?,
     val injili: String?,
-    val mwakaLiturujia: String?
+    val mwakaLiturujia: String?,
+    val wimboWaMwanzo: String? = null,
 )
 
 data class Saint(
@@ -77,7 +82,8 @@ data class Saint(
     val jina: String,
     val daraja: String,   // Sikukuu / Sikukuu Kuu / Kumbukumbu / Kumbukumbu ya Hiari
     val rangi: String?,
-    val wasifu: String?
+    val wasifu: String?,
+    val commonKey: String? = null,
 )
 
 /** User-configurable regional variants flagged explicitly in APP_LOGIC.md §9. */

@@ -437,4 +437,32 @@ object AppStrings {
     )
     fun backupRestoreFailed(l: AppLanguage) =
         pickText(l, "Faili hili si nakala sahihi ya LiturgX.", "Invalid LiturgX backup file.")
+
+    // v1.2 — Entrance Antiphon, Commons of Saints, Transferred Solemnities & Metadata
+    fun entranceAntiphon(l: AppLanguage) = pickText(l, "Wimbo wa Mwanzo", "Entrance Antiphon")
+    fun transferredSolemnityBadge(l: AppLanguage) = pickText(l, "Sikukuu Iliyohamishwa", "Transferred Solemnity")
+    fun transferredOutBadge(l: AppLanguage) = pickText(l, "Taarifa ya Uhamisho", "Transfer Notice")
+    fun transferredFromLabel(l: AppLanguage, nominalDate: String) =
+        pickText(l, "Kutoka $nominalDate", "From $nominalDate")
+    fun commonOfSaintsEyebrow(l: AppLanguage) = pickText(l, "MISA YA KAWAIDA YA MTAKATIFU", "COMMON OF SAINTS")
+    fun commonReadingsToggle(l: AppLanguage, expanded: Boolean) =
+        if (expanded) pickText(l, "Funga masomo ya kawaida", "Hide common readings")
+        else pickText(l, "Masomo ya kawaida", "Common readings")
+    fun guideCommons(l: AppLanguage) = pickText(l, "Misa Kawaida", "Commons")
+    fun guideCommonsHeader(l: AppLanguage) =
+        pickText(l, "Misa za Kawaida za Watakatifu", "Commons of Saints")
+    fun guideCommonsSubtitle(l: AppLanguage) = pickText(
+        l,
+        "Masomo ya kawaida yanayotumika kwa kumbukumbu au sikukuu za watakatifu wasio na masomo maalum.",
+        "Standard readings used for memorials and feasts of saints without proper readings.",
+    )
+    fun guideAltOptionsLabel(l: AppLanguage) =
+        pickText(l, "Machaguo mengine", "Alternative readings")
+    fun saintsCountLabel(l: AppLanguage, count: Int) =
+        pickText(l, "Watakatifu $count katika kalenda", "$count saints in calendar")
+    fun lectionaryDataVersion(l: AppLanguage, version: String) =
+        pickText(l, "Leksionari v$version", "Lectionary v$version")
+    fun appVersionLabel(l: AppLanguage, version: String) =
+        pickText(l, "Toleo la Programu v$version", "App Version v$version")
 }
+

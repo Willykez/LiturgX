@@ -18,12 +18,15 @@ data class Anchors(
     val ascensionThursday: LocalDate,
     val ascensionSunday: LocalDate,
     val pentecost: LocalDate,
+    val maryMotherOfChurch: LocalDate,
     val trinitySunday: LocalDate,
     val corpusChristiThursday: LocalDate,
     val corpusChristiSunday: LocalDate,
     val sacredHeart: LocalDate,
+    val immaculateHeart: LocalDate,
     val firstSundayAdvent: LocalDate,
-    val christTheKing: LocalDate
+    val christTheKing: LocalDate,
+    val transferredFeasts: List<TransferredSolemnity> = emptyList(),
 ) {
     fun ascension(region: RegionSettings) = if (region.keepThursdaySolemnities) ascensionThursday else ascensionSunday
     fun corpusChristi(region: RegionSettings) = if (region.keepThursdaySolemnities) corpusChristiThursday else corpusChristiSunday
@@ -57,27 +60,125 @@ object Computus {
         return d
     }
 
+    /**
+     * Transferred solemnities per GNLYC §60 / CDWDS rules, synced with
+     * Liturgical-Lectionary-Calendar-Database v2.2.0.
+     */
+    private fun computeTransferredSolemnities(
+        year: Int,
+        easter: LocalDate,
+        palmSunday: LocalDate,
+        advent1: LocalDate,
+    ): List<TransferredSolemnity> {
+        val transferred = mutableListOf<TransferredSolemnity>()
+        val easterOctaveEnd = easter.plusDays(7)
+
+        // 1. St. Joseph, Husband of Mary (nominal Mar 19)
+        val mar19 = LocalDate.of(year, 3, 19)
+        if (!mar19.isBefore(palmSunday)) {
+            transferred += TransferredSolemnity(
+                periodKey = "yosefu_bwana_arusi_wa_bikira_maria",
+                titleSw = "Mt. Yosefu, Mume wa Bikira Maria",
+                titleEn = "St. Joseph, Husband of the Blessed Virgin Mary",
+                nominalDate = mar19,
+                actualDate = palmSunday.minusDays(1),
+                reasonSw = "Imehamishwa kutoka Machi 19 kwa kuwa iliangukia Juma Kuu Takatifu",
+                reasonEn = "Transferred from March 19 because it fell in Holy Week",
+                color = LiturgicalColor.NYEUPE,
+            )
+        } else if (mar19.dayOfWeek == DayOfWeek.SUNDAY) {
+            transferred += TransferredSolemnity(
+                periodKey = "yosefu_bwana_arusi_wa_bikira_maria",
+                titleSw = "Mt. Yosefu, Mume wa Bikira Maria",
+                titleEn = "St. Joseph, Husband of the Blessed Virgin Mary",
+                nominalDate = mar19,
+                actualDate = LocalDate.of(year, 3, 20),
+                reasonSw = "Imehamishwa kutoka Machi 19 kwa kuwa iliangukia Jumapili ya Kwaresima",
+                reasonEn = "Transferred from March 19 because it fell on a Sunday of Lent",
+                color = LiturgicalColor.NYEUPE,
+            )
+        }
+
+        // 2. Annunciation of the Lord (nominal Mar 25)
+        val mar25 = LocalDate.of(year, 3, 25)
+        if (!mar25.isBefore(palmSunday) && !mar25.isAfter(easterOctaveEnd)) {
+            val inHolyWeek = mar25.isBefore(easter)
+            transferred += TransferredSolemnity(
+                periodKey = "tangazo_la_bwana",
+                titleSw = "Kupashwa Habari Bwana (Tangazo la Bwana)",
+                titleEn = "The Annunciation of the Lord",
+                nominalDate = mar25,
+                actualDate = easter.plusDays(8),
+                reasonSw = if (inHolyWeek) {
+                    "Imehamishwa kutoka Machi 25 kwa kuwa iliangukia Juma Kuu Takatifu"
+                } else {
+                    "Imehamishwa kutoka Machi 25 kwa kuwa iliangukia Oktava ya Pasaka"
+                },
+                reasonEn = if (inHolyWeek) {
+                    "Transferred from March 25 because it fell in Holy Week"
+                } else {
+                    "Transferred from March 25 because it fell during the Octave of Easter"
+                },
+                color = LiturgicalColor.NYEUPE,
+            )
+        } else if (mar25.dayOfWeek == DayOfWeek.SUNDAY) {
+            transferred += TransferredSolemnity(
+                periodKey = "tangazo_la_bwana",
+                titleSw = "Kupashwa Habari Bwana (Tangazo la Bwana)",
+                titleEn = "The Annunciation of the Lord",
+                nominalDate = mar25,
+                actualDate = LocalDate.of(year, 3, 26),
+                reasonSw = "Imehamishwa kutoka Machi 25 kwa kuwa iliangukia Jumapili ya Kwaresima",
+                reasonEn = "Transferred from March 25 because it fell on a Sunday of Lent",
+                color = LiturgicalColor.NYEUPE,
+            )
+        }
+
+        // 3. Immaculate Conception of the Blessed Virgin Mary (nominal Dec 8)
+        val dec8 = LocalDate.of(year, 12, 8)
+        if (dec8.dayOfWeek == DayOfWeek.SUNDAY && !dec8.isBefore(advent1)) {
+            transferred += TransferredSolemnity(
+                periodKey = "mimba_takatifu_ya_bikira_maria",
+                titleSw = "Mkingiwa Dhambi ya Asili (Bikira Maria)",
+                titleEn = "The Immaculate Conception of the Blessed Virgin Mary",
+                nominalDate = dec8,
+                actualDate = LocalDate.of(year, 12, 9),
+                reasonSw = "Imehamishiwa Desemba 9 kwa kuwa Desemba 8 iliangukia Jumapili ya Majilio",
+                reasonEn = "Transferred to December 9 because December 8 fell on a Sunday of Advent",
+                color = LiturgicalColor.NYEUPE,
+            )
+        }
+
+        return transferred
+    }
+
     private val cache = HashMap<Int, Anchors>()
 
     fun anchorsFor(year: Int): Anchors = cache.getOrPut(year) {
         val easter = easterSunday(year)
         val advent1 = firstSundayOfAdvent(year)
+        val palmSunday = easter.minusDays(7)
+        val pentecost = easter.plusDays(49)
+        val sacredHeart = easter.plusDays(68)
         Anchors(
             ashWednesday = easter.minusDays(46),
-            palmSunday = easter.minusDays(7),
+            palmSunday = palmSunday,
             holyThursday = easter.minusDays(3),
             goodFriday = easter.minusDays(2),
             easterVigil = easter.minusDays(1),
             easterSunday = easter,
             ascensionThursday = easter.plusDays(39),
             ascensionSunday = easter.plusDays(42),
-            pentecost = easter.plusDays(49),
+            pentecost = pentecost,
+            maryMotherOfChurch = pentecost.plusDays(1),
             trinitySunday = easter.plusDays(56),
             corpusChristiThursday = easter.plusDays(60),
             corpusChristiSunday = easter.plusDays(63),
-            sacredHeart = easter.plusDays(68),
+            sacredHeart = sacredHeart,
+            immaculateHeart = sacredHeart.plusDays(1),
             firstSundayAdvent = advent1,
-            christTheKing = advent1.minusDays(7)
+            christTheKing = advent1.minusDays(7),
+            transferredFeasts = computeTransferredSolemnities(year, easter, palmSunday, advent1),
         )
     }
 

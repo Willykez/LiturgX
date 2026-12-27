@@ -7,6 +7,11 @@ import com.willykez.liturgx.core.Saint
 
 class LectionaryDao(private val db: SQLiteDatabase) {
 
+    private fun Cursor.getStringOrNull(column: String): String? {
+        val idx = getColumnIndex(column)
+        return if (idx >= 0 && !isNull(idx)) getString(idx) else null
+    }
+
     private fun Cursor.toReading(): Reading = Reading(
         id = getInt(getColumnIndexOrThrow("id")),
         season = getString(getColumnIndexOrThrow("season")),
@@ -18,7 +23,18 @@ class LectionaryDao(private val db: SQLiteDatabase) {
         somoLaPili = getString(getColumnIndexOrThrow("somo_la_pili")),
         shangilio = getString(getColumnIndexOrThrow("shangilio")),
         injili = getString(getColumnIndexOrThrow("injili")),
-        mwakaLiturujia = getString(getColumnIndexOrThrow("mwaka_liturujia"))
+        mwakaLiturujia = getString(getColumnIndexOrThrow("mwaka_liturujia")),
+        wimboWaMwanzo = getStringOrNull("wimbo_wa_mwanzo"),
+    )
+
+    private fun Cursor.toSaint(): Saint = Saint(
+        id = getInt(getColumnIndexOrThrow("id")),
+        tarehe = getString(getColumnIndexOrThrow("tarehe")),
+        jina = getString(getColumnIndexOrThrow("jina")),
+        daraja = getString(getColumnIndexOrThrow("daraja")),
+        rangi = getString(getColumnIndexOrThrow("rangi")),
+        wasifu = getString(getColumnIndexOrThrow("wasifu")),
+        commonKey = getStringOrNull("common_key"),
     )
 
     /** Fetch one or more entry_key rows for a period, optionally filtered by the `day` column.
@@ -54,21 +70,20 @@ class LectionaryDao(private val db: SQLiteDatabase) {
         return results
     }
 
+    /** Direct solemnity lookup by period_key (used when a solemnity is transferred to another date). */
+    fun sikukuuByPeriodKey(periodKey: String): List<Reading> {
+        val results = mutableListOf<Reading>()
+        db.rawQuery(
+            "SELECT * FROM readings WHERE season='sikukuu_maalum' AND period_key=?",
+            arrayOf(periodKey)
+        ).use { c -> while (c.moveToNext()) results.add(c.toReading()) }
+        return results
+    }
+
     fun saintFor(tarehe: String): List<Saint> {
         val results = mutableListOf<Saint>()
         db.rawQuery("SELECT * FROM watakatifu WHERE tarehe=?", arrayOf(tarehe)).use { c ->
-            while (c.moveToNext()) {
-                results.add(
-                    Saint(
-                        id = c.getInt(c.getColumnIndexOrThrow("id")),
-                        tarehe = c.getString(c.getColumnIndexOrThrow("tarehe")),
-                        jina = c.getString(c.getColumnIndexOrThrow("jina")),
-                        daraja = c.getString(c.getColumnIndexOrThrow("daraja")),
-                        rangi = c.getString(c.getColumnIndexOrThrow("rangi")),
-                        wasifu = c.getString(c.getColumnIndexOrThrow("wasifu"))
-                    )
-                )
-            }
+            while (c.moveToNext()) results.add(c.toSaint())
         }
         return results
     }
@@ -76,20 +91,52 @@ class LectionaryDao(private val db: SQLiteDatabase) {
     fun allSaints(): List<Saint> {
         val results = mutableListOf<Saint>()
         db.rawQuery("SELECT * FROM watakatifu ORDER BY id", null).use { c ->
+            while (c.moveToNext()) results.add(c.toSaint())
+        }
+        return results
+    }
+
+    fun allCommons(): List<com.willykez.liturgx.core.CommonOfSaints> {
+        val results = mutableListOf<com.willykez.liturgx.core.CommonOfSaints>()
+        db.rawQuery(
+            "SELECT key, jina, maelezo, somo_la_kwanza, wimbo_wa_katikati, shangilio, injili, machaguo_mengine_json FROM misa_za_kawaida_za_watakatifu ORDER BY jina",
+            null
+        ).use { c ->
             while (c.moveToNext()) {
                 results.add(
-                    Saint(
-                        id = c.getInt(c.getColumnIndexOrThrow("id")),
-                        tarehe = c.getString(c.getColumnIndexOrThrow("tarehe")),
-                        jina = c.getString(c.getColumnIndexOrThrow("jina")),
-                        daraja = c.getString(c.getColumnIndexOrThrow("daraja")),
-                        rangi = c.getString(c.getColumnIndexOrThrow("rangi")),
-                        wasifu = c.getString(c.getColumnIndexOrThrow("wasifu"))
+                    com.willykez.liturgx.core.CommonOfSaints(
+                        key = c.getString(0).orEmpty(),
+                        jina = c.getString(1).orEmpty(),
+                        maelezo = c.getString(2),
+                        somoLaKwanza = c.getString(3),
+                        wimboLaKatikati = c.getString(4),
+                        shangilio = c.getString(5),
+                        injili = c.getString(6),
+                        machaguoMengineJson = c.getString(7),
                     )
                 )
             }
         }
         return results
+    }
+
+    fun datasetMetadata(): com.willykez.liturgx.core.LectionaryMetadata? {
+        val map = mutableMapOf<String, String>()
+        db.rawQuery("SELECT k, v FROM metadata_toleo", null).use { c ->
+            while (c.moveToNext()) {
+                map[c.getString(0).orEmpty()] = c.getString(1).orEmpty()
+            }
+        }
+        if (map.isEmpty()) return null
+        val highlights = runCatching {
+            val arr = org.json.JSONArray(map["maboresho_json"].orEmpty())
+            List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+        return com.willykez.liturgx.core.LectionaryMetadata(
+            version = map["toleo"].orEmpty(),
+            updatedDate = map["tarehe_ya_sasisho"].orEmpty(),
+            highlights = highlights,
+        )
     }
 
     fun allPrefaces(): List<com.willykez.liturgx.core.LiturgicalPreface> {

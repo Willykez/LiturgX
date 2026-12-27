@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class ReadingKind(val label: String, val icon: ImageVector) {
+    WIMBO_WA_MWANZO("Wimbo wa Mwanzo", Icons.Filled.MusicNote),
     SOMO_LA_KWANZA("Somo la Kwanza", Icons.Filled.MenuBook),
     WIMBO("Wimbo wa Katikati", Icons.Filled.MusicNote),
     SOMO_LA_PILI("Somo la Pili", Icons.Filled.ImportContacts),
@@ -150,6 +151,7 @@ fun ReadingBlock(
     }
 
     val isGospel = kind == ReadingKind.INJILI
+    val isEntranceAntiphon = kind == ReadingKind.WIMBO_WA_MWANZO
     val canExpand = isBibleAvailable && resolveState != ResolveState.UNAVAILABLE
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "readingChevron")
     val responseLine = ReadingPresenter.massResponseFor(kind.name, lang)?.lineSequence()?.firstOrNull()
@@ -176,11 +178,24 @@ fun ReadingBlock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayLabel.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isGospel) accent else onBgDim,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (isEntranceAntiphon) {
+                        Icon(
+                            imageVector = kind.icon,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                    Text(
+                        text = displayLabel.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isGospel || isEntranceAntiphon) accent else onBgDim,
+                    )
+                }
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = citation,

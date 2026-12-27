@@ -10,7 +10,8 @@ data class SeasonalSpot(
     val entryKeys: List<String>,
     val dayFilter: String? = null,
     val label: String,
-    val color: LiturgicalColor
+    val color: LiturgicalColor,
+    val sourceSeason: Season? = null,
 )
 
 object PeriodResolver {
@@ -168,13 +169,6 @@ object PeriodResolver {
                 "Dominika ya Pentekoste (Mwaka $cycle)", LiturgicalColor.NYEKUNDU)
             date == a.pentecost.minusDays(1) -> SeasonalSpot("pentekoste", listOf("vigilia"), null,
                 "Vigilia ya Pentekoste", LiturgicalColor.NYEKUNDU)
-            date == a.trinitySunday -> SeasonalSpot("utatu_mtakatifu", listOf("mwaka_$cycle"), null,
-                "Utatu Mtakatifu (Mwaka $cycle)", LiturgicalColor.NYEUPE)
-            date == a.corpusChristi(region) -> SeasonalSpot("fungu_takatifu_la_mwili_na_damu_ya_kristo",
-                listOf("mwaka_$cycle"), null, "Fungu Takatifu la Mwili na Damu ya Kristo (Mwaka $cycle)",
-                LiturgicalColor.NYEUPE)
-            date == a.sacredHeart -> SeasonalSpot("moyo_mtakatifu_wa_yesu", listOf("mwaka_$cycle"), null,
-                "Moyo Mtakatifu wa Yesu (Mwaka $cycle)", LiturgicalColor.NYEKUNDU)
             else -> {
                 val week = weeksBetween(a.easterSunday, date) + 1
                 val wk = when (week) {
@@ -201,6 +195,31 @@ object PeriodResolver {
         val christmasYear = if (date.monthValue <= 6) date.year - 1 else date.year
         val baptism = Computus.baptismOfTheLord(christmasYear + 1, region)
         val a = Computus.anchorsFor(date.year)
+
+        // Post-Pentecost movable celebrations live under `season='pasaka'` in the lectionary DB
+        // even though liturgically Ordinary Time resumes the Monday after Pentecost.
+        when (date) {
+            a.maryMotherOfChurch -> return SeasonalSpot(
+                "mama_wa_kanisa", listOf("mama_wa_kanisa"), null,
+                "Bikira Maria, Mama wa Kanisa", LiturgicalColor.NYEUPE, sourceSeason = Season.PASAKA,
+            )
+            a.trinitySunday -> return SeasonalSpot(
+                "utatu_mtakatifu", listOf("mwaka_$cycle"), null,
+                "Utatu Mtakatifu (Mwaka $cycle)", LiturgicalColor.NYEUPE, sourceSeason = Season.PASAKA,
+            )
+            a.corpusChristi(region) -> return SeasonalSpot(
+                "fungu_takatifu_la_mwili_na_damu_ya_kristo", listOf("mwaka_$cycle"), null,
+                "Mwili na Damu ya Kristo (Mwaka $cycle)", LiturgicalColor.NYEUPE, sourceSeason = Season.PASAKA,
+            )
+            a.sacredHeart -> return SeasonalSpot(
+                "moyo_mtakatifu_wa_yesu", listOf("mwaka_$cycle"), null,
+                "Moyo Mtakatifu wa Yesu (Mwaka $cycle)", LiturgicalColor.NYEKUNDU, sourceSeason = Season.PASAKA,
+            )
+            a.immaculateHeart -> return SeasonalSpot(
+                "moyo_safi_wa_bikira_maria", listOf("moyo_safi_wa_bikira_maria"), null,
+                "Moyo Safi wa Bikira Maria", LiturgicalColor.NYEUPE, sourceSeason = Season.PASAKA,
+            )
+        }
 
         // NOTE (known simplification, flagged like APP_LOGIC.md §9's own weekday-cycle caveat):
         // exact Ordo week-jump at the Pentecost/Christ-the-King seam varies slightly by year.

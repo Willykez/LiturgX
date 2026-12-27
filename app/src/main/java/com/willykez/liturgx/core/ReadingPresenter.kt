@@ -45,6 +45,7 @@ object ReadingPresenter {
     }
 
     private fun addCommon(items: MutableList<ReadingItem>, r: Reading, skipFirst: Boolean = false) {
+        r.wimboWaMwanzo?.takeIf(::isRealCitation)?.let { items += ReadingItem("WIMBO_WA_MWANZO", "Wimbo wa Mwanzo", it) }
         if (!skipFirst) r.somoLaKwanza?.let { items += ReadingItem("SOMO_LA_KWANZA", "Somo la Kwanza", it) }
         r.wimboLaKatikati?.let { items += ReadingItem("WIMBO", "Wimbo wa Katikati", it) }
         r.somoLaPili?.let { items += ReadingItem("SOMO_LA_PILI", "Somo la Pili", it) }
@@ -74,6 +75,7 @@ object ReadingPresenter {
     fun labelFor(kindKey: String, lang: AppLanguage): String = when (lang) {
         AppLanguage.BOTH -> "${labelFor(kindKey, AppLanguage.SW)} \u00b7 ${labelFor(kindKey, AppLanguage.EN)}"
         else -> when (kindKey) {
+            "WIMBO_WA_MWANZO" -> pickText(lang, "Wimbo wa Mwanzo", "Entrance Antiphon")
             "SOMO_LA_KWANZA" -> pickText(lang, "Somo la Kwanza", "First Reading")
             "WIMBO" -> pickText(lang, "Wimbo wa Katikati", "Responsorial Psalm")
             "SOMO_LA_PILI" -> pickText(lang, "Somo la Pili", "Second Reading")
@@ -87,6 +89,7 @@ object ReadingPresenter {
     fun localizeLabel(swahiliLabel: String, kindKey: String, lang: AppLanguage): String {
         if (lang == AppLanguage.SW) return swahiliLabel
         val en = when {
+            swahiliLabel == "Wimbo wa Mwanzo" -> "Entrance Antiphon"
             swahiliLabel == "Somo la Kwanza" -> "First Reading"
             swahiliLabel == "Somo la Pili" -> "Second Reading"
             swahiliLabel == "Somo la Pili (Hiari)" -> "Second Reading (Optional)"

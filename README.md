@@ -24,6 +24,12 @@ algorithm from `APP_LOGIC.md` end to end.
 
 Package name: `com.willykez.liturgx`.
 
+## What's new in v1.2 (versionCode 3)
+
+- **Lectionary DB synced to v2.2.0 (`DB_VERSION = 3`)**: 100 saints (+15 new sanctoral entries, each mapped via `common_key`), 32 verified Entrance Antiphons (`wimbo_wa_mwanzo`), 2 new Universal Roman Calendar Memorials (**Mary, Mother of the Church** and **Immaculate Heart of Mary**), 8 **Commons of Saints** (`misa_za_kawaida_za_watakatifu`), year cycles expanded to **2020–2050**, and `metadata_toleo` tracking.
+- **Liturgical calendar & precedence fixes**: fixed post-Pentecost feast resolution (Trinity Sunday, Corpus Christi, Sacred Heart, Mary Mother of the Church, and Immaculate Heart now query `sourceSeason = PASAKA` instead of falling through to Ordinary Time weekdays), added **GNLYC §60 transferred solemnities** (St. Joseph Mar 19, Annunciation Mar 25, Immaculate Conception Dec 8), and allowed those three fixed Solemnities on Lent/Advent weekdays outside Holy Week & Easter Octave.
+- **UI & architecture improvements**: reusable `TransferredSolemnityBanner` and `CommonOfSaintsCard` components, Entrance Antiphon (`Wimbo wa Mwanzo`) display in `HomeHeroDashboard` and `DailyReadingsView`, expandable Common Mass readings inside `SaintsScreen` and `DailyReadingsView`, scrollable chip navigation with a new **Commons** tab and dataset version footer in `GuideScreen`, and in-memory caching for reference tables in `LectionaryRepository`.
+
 ## What's implemented (mapped to APP_LOGIC.md)
 
 - **§3 Computus** — `core/Computus.kt`: Meeus/Jones/Butcher Easter algorithm, all anchor

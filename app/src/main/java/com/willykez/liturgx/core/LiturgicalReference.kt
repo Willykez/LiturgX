@@ -39,3 +39,38 @@ data class UpcomingEvent(
     val saintId: Int? = null,
     val isHoliday: Boolean = false,
 )
+
+/** Row from `misa_za_kawaida_za_watakatifu` (Commons of Saints). */
+data class CommonOfSaints(
+    val key: String,
+    val jina: String,
+    val maelezo: String?,
+    val somoLaKwanza: String?,
+    val wimboLaKatikati: String?,
+    val shangilio: String?,
+    val injili: String?,
+    val machaguoMengineJson: String? = null,
+)
+
+/** Metadata from `metadata_toleo` in lectionary_swahili.db. */
+data class LectionaryMetadata(
+    val version: String,
+    val updatedDate: String,
+    val highlights: List<String> = emptyList(),
+)
+
+/** A fixed-date solemnity moved to another date per GNLYC §60 (St. Joseph, Annunciation, Immaculate Conception). */
+data class TransferredSolemnity(
+    val periodKey: String,
+    val titleSw: String,
+    val titleEn: String,
+    val nominalDate: LocalDate,
+    val actualDate: LocalDate,
+    val reasonSw: String,
+    val reasonEn: String,
+    val color: LiturgicalColor = LiturgicalColor.NYEUPE,
+) {
+    fun titleFor(lang: AppLanguage): String = pickText(lang, titleSw, titleEn)
+    fun reasonFor(lang: AppLanguage): String = pickText(lang, reasonSw, reasonEn)
+}
+

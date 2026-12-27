@@ -231,6 +231,39 @@ fun HomeHeroDashboard(
                         )
                     }
 
+                    if (resolved.transferredFrom != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = BrandGoldSoft.copy(alpha = 0.22f),
+                            border = BorderStroke(0.7.dp, BrandGoldSoft.copy(alpha = 0.5f)),
+                        ) {
+                            Text(
+                                text = AppStrings.transferredSolemnityBadge(lang).uppercase(),
+                                fontFamily = SansFont,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = BrandGoldSoft,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+
+                    val antiphonItem = ReadingPresenter.present(todayResult.readings)
+                        .firstOrNull { it.kindKey == "WIMBO_WA_MWANZO" }
+                    if (antiphonItem != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "${AppStrings.entranceAntiphon(lang)}: ${antiphonItem.citation}",
+                            fontFamily = SansFont,
+                            fontSize = 11.5.sp,
+                            color = BrandGoldSoft.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     if (gospelItem != null) {
                         Spacer(Modifier.height(14.dp))
                         Surface(
